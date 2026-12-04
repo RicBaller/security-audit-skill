@@ -50,6 +50,9 @@ For complex access models, split into separate agents for auth bypass vs authori
 - Path traversal (reading/writing outside intended directories) — including through symlinks, encoded sequences, and null bytes
 - SSRF (making the application fetch attacker-controlled URLs) — including through redirects, DNS rebinding, and URL parser differentials
 - Unsafe deserialization, archive extraction (zip slip), temp file handling
+- XML external entities (XXE) outside SAML: lower-trust XML, SVG, office documents, SOAP, or feeds reach a parser with external entities, external DTDs, or XInclude enabled, giving local file read or SSRF. Check the parser library's version defaults before reporting; many modern parsers disable external entities. Confirm with a local fixture whose entity reads a dummy file, never a network entity
+- Uploads served back to other users: lower-trust SVG, HTML, XML, or sniffable files are served from an origin that holds sessions or privileged scripts, with a content type the browser renders, giving stored script execution in another user's session. Real controls are a separate sandbox origin, `Content-Disposition: attachment`, a server-set non-renderable content type with `nosniff`, and sanitizing or re-encoding. Confirm the serving route and headers in source; use `needs_validation` when a CDN, bucket, or storage domain decides them outside the repository
+- Uploads rendered or converted server-side: a headless browser, HTML-to-PDF tool, ImageMagick/GraphicsMagick, LibreOffice, or ffmpeg processes lower-trust content that can reference local files or URLs, giving local file read or SSRF. Check the renderer's network, file-access, and delegate/policy settings. Confirm with a local fixture that reads a dummy file or reaches a loopback fixture only; route availability effects to [RESOURCE-EXHAUSTION-AND-AVAILABILITY.md](RESOURCE-EXHAUSTION-AND-AVAILABILITY.md)
 - Memory safety (if applicable): buffer overflows, use-after-free, integer overflow
 - Race conditions on file operations (TOCTOU between check and use)
 
@@ -60,6 +63,7 @@ For complex access models, split into separate agents for auth bypass vs authori
 - Timing side-channels on secret comparison
 - Misuse of crypto primitives (ECB mode, unauthenticated encryption, static IVs, etc.)
 - What happens when crypto operations fail? Does the error path fall back to no-crypto?
+- Outbound TLS peer verification disabled or bypassed (`verify=False`, `rejectUnauthorized: false`, `InsecureSkipVerify`, trust-all `TrustManager` or `HostnameVerifier`, `CURLOPT_SSL_VERIFYPEER`/`VERIFYHOST` off, custom verify callbacks that always succeed) on a production path that sends credentials or consumes trusted data. A network-positioned attacker can then impersonate the upstream. Confirm with an isolated-loopback fixture server presenting an untrusted certificate. Test-only code is not a finding; use `needs_validation` when an environment flag decides whether production disables verification
 
 **Business logic** (subagent_type: `general`)
 Hunt logic errors by hand: standard scanners cannot find them, and they yield high-impact findings. For each major workflow:
