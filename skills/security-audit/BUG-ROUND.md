@@ -18,7 +18,7 @@ If `run_status` is `incomplete` when Phase 5 ends, launch nothing: set `bug_roun
 
 ## Budget
 
-`bug_round.budget` is separate from the security `budget`. It is spent only after Phase 5 completes, and security reserves are never available to it.
+`bug_round.budget` is additional to and not counted in the security `budget`. It is spent only after Phase 5 completes, and security reserves are never available to it.
 
 - Before launching hunters, reserve about 30% of the bug budget for verifiers, rounded up, and at least one verifier. Hunters use the rest (the hunting allowance), one per subsystem in the order `architecture.md` lists them. A subsystem the hunting allowance cannot reach is not hunted; see Unhunted subsystems below.
 - If `bug_round.budget` is `null`, launch one hunter per subsystem and one verifier per unique candidate, with no cap. State the expected agent count to the user before the first hunter.

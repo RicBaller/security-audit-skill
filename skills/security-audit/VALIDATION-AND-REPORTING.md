@@ -162,7 +162,7 @@ Write:
 4. Each confirmed finding: repository source location, lower-trust principal, target-native bounded reproduction, conditions, actual result, impact, priority rationale, and smallest source fix.
 5. A separate `NEEDS VALIDATION` table. Give each lead's title, repository trace, exact blocker, bounded local next step, and safe owner-observed deployment check. Do not assign severity or call it a confirmed vulnerability.
 6. Separate hardening notes and positive source patterns.
-7. Coverage summary from the ledger: covered, candidate, blocked, and deferred counts, plus important exclusions and the final critic result. Add one bug-round line: whether the bug round was on or off; if on, its `status` (with `incomplete_reason` when set), counts per impact, the number of `security_relevant` bugs (confirmed and `needs_validation` together), every unhunted subsystem with its reason, and a pointer to `BUGS.md`.
+7. Coverage summary from the ledger: covered, candidate, blocked, and deferred counts, plus important exclusions and the final critic result. Add one bug-round line: whether the bug round was on or off; if on, its `status` (with `incomplete_reason` when set), counts per impact, the number of `security_relevant` bugs (confirmed and `needs_validation` together), every unhunted subsystem with its reason, the bug-round agents spent versus `bug_round.budget`, reported separately from the security spend, and a pointer to `BUGS.md`.
 
 Do not describe rejected records as findings. Mention their fingerprints only when they explain a prior disagreement or coverage decision.
 
