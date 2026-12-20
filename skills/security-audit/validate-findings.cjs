@@ -482,10 +482,8 @@ function isSafeRelativeSourcePath(value) {
     !WINDOWS_RESERVED_COMPONENT.test(segment));
 }
 
-function collectFindingSemanticErrors(findings) {
-  const errors = createErrorList();
-  if (!Array.isArray(findings)) return errors;
-
+// Checks shared by findings and bugs; verdict-specific checks stay with the callers.
+function collectRecordSemanticErrors(findings, errors, noun, verdictChecks) {
   const fingerprints = new Map();
   let previousFingerprint = null;
   findings.forEach((finding, index) => {
@@ -500,7 +498,7 @@ function collectFindingSemanticErrors(findings) {
         fingerprints.set(finding.fingerprint, index);
       }
       if (previousFingerprint !== null && previousFingerprint > finding.fingerprint) {
-        errors.push(`${base}.fingerprint: findings must be sorted lexicographically`);
+        errors.push(`${base}.fingerprint: ${noun}s must be sorted lexicographically`);
       }
       previousFingerprint = finding.fingerprint;
     }
@@ -545,6 +543,14 @@ function collectFindingSemanticErrors(findings) {
       }
     }
 
+    verdictChecks(finding, base);
+  });
+}
+
+function collectFindingSemanticErrors(findings) {
+  const errors = createErrorList();
+  if (!Array.isArray(findings)) return errors;
+  collectRecordSemanticErrors(findings, errors, "finding", (finding, base) => {
     const verdict = finding.verdict;
     if (verdict === "confirmed") {
       for (const forbidden of ["claimed_root_cause", "blockers", "validation_plan", "reason"]) {
@@ -578,18 +584,39 @@ function collectFindingSemanticErrors(findings) {
       }
     }
   });
-
   return errors;
 }
 
-function validateDocument(findings, schema) {
+function collectBugSemanticErrors(bugs) {
+  const errors = createErrorList();
+  if (!Array.isArray(bugs)) return errors;
+  collectRecordSemanticErrors(bugs, errors, "bug", (bug, base) => {
+    const forbidden = {
+      confirmed: ["claimed_root_cause", "blockers", "validation_plan", "reason"],
+      needs_validation: ["root_cause", "intended_behavior", "trigger", "impact", "confidence", "remediation", "reason"],
+      rejected: ["root_cause", "intended_behavior", "trigger", "impact", "confidence", "remediation", "blockers", "validation_plan"],
+    }[bug.verdict] || [];
+    for (const field of forbidden) {
+      if (hasOwn(bug, field)) errors.push(`${base}: ${bug.verdict} bug must not contain ${safeQuote(field)}`);
+    }
+    if (bug.security_relevant === true && !(typeof bug.security_note === "string" && hasVisibleProse(bug.security_note))) {
+      errors.push(`${base}: security_relevant bug requires a visible security_note`);
+    }
+    if (bug.security_relevant === false && hasOwn(bug, "security_note")) {
+      errors.push(`${base}: non-security bug must not contain "security_note"`);
+    }
+  });
+  return errors;
+}
+
+function validateDocument(findings, schema, kind = "findings") {
   const schemaErrors = collectSchemaErrors(schema);
   if (schemaErrors.length > 0) return schemaErrors;
   const limitErrors = collectDataLimitErrors(findings, "$");
   if (limitErrors.length > 0) return limitErrors;
   const errors = collectUnchecked(findings, schema, "$");
   if (errors.length < LIMITS.validationErrors) {
-    errors.push(...collectFindingSemanticErrors(findings));
+    errors.push(...(kind === "bugs" ? collectBugSemanticErrors(findings) : collectFindingSemanticErrors(findings)));
   }
   return errors;
 }
@@ -700,17 +727,21 @@ function enforceJsonTextLimits(contents) {
   }
 }
 
-function run(file) {
+function run(argv) {
+  const bugs = argv[0] === "--bugs";
+  const file = bugs ? argv[1] : argv[0];
+  const kind = bugs ? "bugs" : "findings";
+  const schemaFile = bugs ? "bug-schema.json" : "report-schema.json";
   if (!file) {
-    console.error("Usage: node validate-findings.cjs <path-to-findings.json>");
+    console.error("Usage: node validate-findings.cjs [--bugs] <path-to-json>");
     return 1;
   }
 
   let schema;
   try {
-    schema = loadSchema(path.join(__dirname, "report-schema.json"));
+    schema = loadSchema(path.join(__dirname, schemaFile));
   } catch (error) {
-    console.error("Failed to load report-schema.json:", error.message);
+    console.error(`Failed to load ${schemaFile}:`, error.message);
     return 1;
   }
 
@@ -719,7 +750,7 @@ function run(file) {
     contents = readFileWithinLimit(file);
   } catch (error) {
     const reason = error instanceof SafeInputError ? error.message : "input could not be opened or read safely";
-    console.error(`Failed to read findings JSON: ${reason}`);
+    console.error(`Failed to read ${kind} JSON: ${reason}`);
     return 1;
   }
 
@@ -727,7 +758,7 @@ function run(file) {
     enforceJsonTextLimits(contents);
   } catch (error) {
     const reason = error instanceof JsonStructureError ? error.message : "invalid JSON structure";
-    console.error(`Failed to parse findings JSON: ${reason}`);
+    console.error(`Failed to parse ${kind} JSON: ${reason}`);
     return 1;
   }
 
@@ -735,15 +766,15 @@ function run(file) {
   try {
     findings = JSON.parse(contents);
   } catch {
-    console.error("Failed to parse findings JSON: invalid JSON syntax");
+    console.error(`Failed to parse ${kind} JSON: invalid JSON syntax`);
     return 1;
   }
 
   let errors;
   try {
-    errors = validateDocument(findings, schema);
+    errors = validateDocument(findings, schema, kind);
   } catch {
-    console.error("Failed to validate findings JSON: unexpected validation error");
+    console.error(`Failed to validate ${kind} JSON: unexpected validation error`);
     return 1;
   }
   for (const message of errors) console.error("ERROR:", escapeUnsafeDiagnosticCharacters(message));
@@ -752,7 +783,7 @@ function run(file) {
     console.error(`FAIL: ${errors.length} validation error(s)${cap}`);
     return 1;
   }
-  console.log(`PASS: ${findings.length} findings valid`);
+  console.log(`PASS: ${findings.length} ${kind} valid`);
   return 0;
 }
 
@@ -763,6 +794,7 @@ module.exports = {
   VISIBLE_CONTENT,
   WINDOWS_RESERVED_COMPONENT,
   collect,
+  collectBugSemanticErrors,
   collectFindingSemanticErrors,
   collectSchemaErrors,
   hasVisibleProse,
@@ -770,4 +802,4 @@ module.exports = {
   validateDocument,
 };
 
-if (require.main === module) process.exit(run(process.argv[2]));
+if (require.main === module) process.exit(run(process.argv.slice(2)));

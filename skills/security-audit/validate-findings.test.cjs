@@ -5,6 +5,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const test = require("node:test");
 const schema = require("./report-schema.json");
+const bugSchema = require("./bug-schema.json");
 const {
   LIMITS,
   collect,
@@ -94,17 +95,71 @@ function rejected() {
   };
 }
 
+function bugConfirmed() {
+  return {
+    verdict: "confirmed",
+    fingerprint: "bug:src-total-rounding",
+    title: "Order total drops a cent",
+    description: "The order total is rounded down per line item instead of once.",
+    subsystem: "billing",
+    security_relevant: false,
+    root_cause: "total sums floor-rounded line amounts.",
+    intended_behavior: "The total rounds once, half up, after summing.",
+    trace: [source("entrypoint"), source("sink", "src/total.c", 30)],
+    evidence: [evidence()],
+    trigger: {
+      inputs: ["Three line items of 0.335 each."],
+      instructions: ["Create an order with the three items and read the total."],
+      observed_result: "The total is 1.00 instead of 1.01.",
+    },
+    impact: { score: "low", reason: "Totals are off by one cent." },
+    confidence: { score: "high", reason: "The total was computed locally." },
+    remediation: { strategy: "Round once after summing." },
+  };
+}
+
+function bugNeedsValidation() {
+  return {
+    verdict: "needs_validation",
+    fingerprint: "bug:src-retry-drop",
+    title: "Retry may drop the last message",
+    description: "The retry loop may exit before flushing the final message.",
+    subsystem: "queue",
+    security_relevant: false,
+    claimed_root_cause: "retry returns before the final flush.",
+    trace: [source()],
+    evidence: [evidence()],
+    blockers: ["The broker needed to exercise the retry is not available locally."],
+    validation_plan: { local: "Run the retry loop against a fake broker that fails once." },
+  };
+}
+
+function bugRejected() {
+  return {
+    verdict: "rejected",
+    fingerprint: "bug:src-empty-cart",
+    title: "Empty cart crashes checkout",
+    description: "The candidate claimed checkout crashes on an empty cart.",
+    subsystem: "checkout",
+    security_relevant: false,
+    claimed_root_cause: "checkout indexes the first item without a length check.",
+    trace: [source("sink")],
+    evidence: [evidence()],
+    reason: "checkout returns early when the cart is empty.",
+  };
+}
+
 function errorsFor(value) {
   return validateDocument(value, schema);
 }
 
 function runCli(contents, options = {}) {
-  const { nodeArgs = [], timeout = CLI_TIMEOUT_MS } = options;
+  const { nodeArgs = [], args = [], timeout = CLI_TIMEOUT_MS } = options;
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), "validate-findings-"));
   const findingsPath = path.join(directory, "findings.json");
   try {
     fs.writeFileSync(findingsPath, contents);
-    return spawnSync(process.execPath, [...nodeArgs, validatorPath, findingsPath], {
+    return spawnSync(process.execPath, [...nodeArgs, validatorPath, ...args, findingsPath], {
       encoding: "utf8",
       timeout,
     });
@@ -649,4 +704,53 @@ test("keeps shared helpers aligned with the coverage-ledger validator", () => {
       `prose verdict diverges for ${JSON.stringify(value)}`,
     );
   }
+});
+
+const bugErrors = (value) => validateDocument(value, bugSchema, "bugs");
+
+test("bug schema is a top-level array with three branches", () => {
+  assert.equal(bugSchema.type, "array");
+  assert.equal(bugSchema.items.oneOf.length, 3);
+  assert.deepEqual(collectSchemaErrors(bugSchema), []);
+});
+test("accepts empty bugs and each complete bug branch", () => {
+  assert.deepEqual(bugErrors([]), []);
+  for (const bug of [bugConfirmed(), bugNeedsValidation(), bugRejected()]) assert.deepEqual(bugErrors([bug]), []);
+});
+test("requires the bug: fingerprint prefix", () => {
+  const bug = { ...bugConfirmed(), fingerprint: "src-total-rounding" };
+  assert.ok(bugErrors([bug]).length > 0);
+});
+test("binds security_note to security_relevant", () => {
+  assert.match(bugErrors([{ ...bugConfirmed(), security_relevant: true }]).join("\n"), /requires a visible security_note/);
+  assert.match(bugErrors([{ ...bugConfirmed(), security_note: "x" }]).join("\n"), /must not contain "security_note"/);
+  assert.deepEqual(bugErrors([{ ...bugConfirmed(), security_relevant: true, security_note: "Totals feed an authorization limit." }]), []);
+});
+test("rejects confirmed-only fields on needs_validation and rejected bugs", () => {
+  assert.ok(bugErrors([{ ...bugNeedsValidation(), impact: bugConfirmed().impact }]).length > 0);
+  assert.ok(bugErrors([{ ...bugRejected(), trigger: bugConfirmed().trigger }]).length > 0);
+});
+test("requires bugs sorted by fingerprint and checks bug trace order and paths", () => {
+  assert.match(bugErrors([bugConfirmed(), bugNeedsValidation()]).join("\n"), /sorted/);
+  const bug = bugConfirmed(); bug.trace[0].file = "../etc/passwd";
+  assert.match(bugErrors([bug]).join("\n"), /safe repository-relative/);
+});
+test("a findings record fails bug validation and a bug fails findings validation", () => {
+  assert.ok(bugErrors([confirmed()]).length > 0);
+  assert.ok(errorsFor([bugConfirmed()]).length > 0);
+});
+test("CLI validates bugs with --bugs", () => {
+  const result = runCli(JSON.stringify([bugConfirmed()]), { args: ["--bugs"] });
+  assert.equal(result.status, 0);
+  assert.match(result.stdout, /^PASS: 1 bugs valid/);
+});
+test("CLI names bugs JSON in --bugs parse errors", () => {
+  const result = runCli("{", { args: ["--bugs"] });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Failed to parse bugs JSON/);
+});
+test("CLI prints usage for --bugs without a path", () => {
+  const result = spawnSync(process.execPath, [validatorPath, "--bugs"], { encoding: "utf8", timeout: CLI_TIMEOUT_MS });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Usage: node validate-findings\.cjs \[--bugs\] <path-to-json>/);
 });
