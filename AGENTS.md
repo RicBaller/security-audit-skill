@@ -98,7 +98,7 @@ Agent ID: `^[a-z0-9][a-z0-9_-]{0,63}$`, lowercase, not `con|prn|aux|nul|com1-9|l
 ### Safety rules (apply in both modes)
 Target-controlled code runs only in an OS-enforced sandbox with: no external network (isolated loopback only), empty allowlisted env with scratch-local HOME/tmp/caches, read-only target + toolchain, scratch-only writes, explicit low CPU/memory/process/file-size/disk/wall-clock limits. Any control missing → do not execute; record `needs_validation` with the exact blocker. No dependency installs/fetches, no deployed endpoints, real credentials, shared services, publishing, paid quota, or availability testing. Record only allowlisted env var names/safe values; never capture ambient env.
 
-**Artifact promotion procedure** (11 steps, descriptor-based, no-follow, regular file, link count 1, per-file + cumulative byte limits, exclusive create, never glob/recursive copy). Canonical list in `SKILL.md` → Write isolation; identical fenced copies in `HUNTING.md` and `VALIDATION-AND-REPORTING.md`.
+**Artifact promotion procedure** (11 steps, descriptor-based, no-follow, regular file, link count 1, per-file + cumulative byte limits, exclusive create, never glob/recursive copy). Canonical list in `SKILL.md` → Write isolation; identical fenced copies in `HUNTING.md`, `VALIDATION-AND-REPORTING.md`, and `BUG-ROUND.md`.
 
 ## 4. Data contracts
 
@@ -235,7 +235,7 @@ Nothing below is enforced by tests unless stated. Grep before you finish.
 6. **Attack-class names are IDs**: renaming a bold class name or companion heading changes `FILE.md#Name` refs and therefore `coverage_id`s; prior runs then stop matching. Treat names as stable API.
 7. **New companion file**: follow the skeleton in §7, add a pointer bullet in `ATTACK-CLASSES.md`, a row in the root `README.md` files table, and keep `subagent_type` headings.
 8. **Agent ID rule** appears in `SKILL.md`, `RECONNAISSANCE.md`, and as `AGENT_ID_PATTERN` + `WINDOWS_RESERVED_AGENT_ID` in the ledger validator.
-9. **Fingerprint pattern** appears in `HUNTING.md` candidate gate, `report-schema.json` (three times), and `FINGERPRINT_PATTERN` in the ledger validator.
+9. **Fingerprint pattern** appears in `HUNTING.md` candidate gate, `report-schema.json` (three times), `bug-schema.json` (three times, `^bug:`-prefixed pattern), and `FINGERPRINT_PATTERN` in the ledger validator.
 10. **Reason strings** in §3 appear in `SKILL.md`, `RECONNAISSANCE.md`, `HUNTING.md`; keep spelling identical.
 11. **Phase names/outputs**: README "What it does" + files table ↔ `SKILL.md` workflow ↔ phase files.
 12. **Bugs contract**: `bug-schema.json` ↔ `collectBugSemanticErrors` in `validate-findings.cjs` ↔ field lists in `BUG-ROUND.md` and Phase 6 `BUGS.md` in `VALIDATION-AND-REPORTING.md` ↔ bug tests in `validate-findings.test.cjs`.
@@ -252,4 +252,4 @@ Nothing below is enforced by tests unless stated. Grep before you finish.
 
 ## 10. History
 
-`4de1ac8` initial → `75be8dd` files moved into `skills/security-audit/` for `npx skills` → `71e1549` trace ordering validation → `f5c2df0` memory-safety companion → `b6b3f15` AI/LLM, web-protocol/auth, client-side companions → `c1239b9` house style → `158eb44` (PR #12) workflow, findings contract and validators reworked end to end (coverage ledger + its validator and tests, profiles, budget, promotion procedure, plus the six companions supply-chain, cloud, protocols, resource-exhaustion, data-isolation, desktop/mobile/IPC) → `c1c8a8c` guidance vs. full audit modes. → bug round: `bug-schema.json` + `validate-findings.cjs --bugs`, `FUNCTIONAL-BUGS.md`, `BUG-ROUND.md`, wiring in `SKILL.md` and `VALIDATION-AND-REPORTING.md` (`BUGS.md`), tests 65 → 74 (`470dd9f`..`c47775f`).
+`4de1ac8` initial → `75be8dd` files moved into `skills/security-audit/` for `npx skills` → `71e1549` trace ordering validation → `f5c2df0` memory-safety companion → `b6b3f15` AI/LLM, web-protocol/auth, client-side companions → `c1239b9` house style → `158eb44` (PR #12) workflow, findings contract and validators reworked end to end (coverage ledger + its validator and tests, profiles, budget, promotion procedure, plus the six companions supply-chain, cloud, protocols, resource-exhaustion, data-isolation, desktop/mobile/IPC) → `c1c8a8c` guidance vs. full audit modes → bug round: `bug-schema.json` + `validate-findings.cjs --bugs`, `FUNCTIONAL-BUGS.md`, `BUG-ROUND.md`, wiring in `SKILL.md` and `VALIDATION-AND-REPORTING.md` (`BUGS.md`), tests 65 → 74 (`470dd9f`..`c47775f`).
