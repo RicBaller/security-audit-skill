@@ -744,6 +744,11 @@ test("CLI validates bugs with --bugs", () => {
   assert.equal(result.status, 0);
   assert.match(result.stdout, /^PASS: 1 bugs valid/);
 });
+test("CLI names bugs JSON in --bugs parse errors", () => {
+  const result = runCli("{", { args: ["--bugs"] });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Failed to parse bugs JSON/);
+});
 test("CLI prints usage for --bugs without a path", () => {
   const result = spawnSync(process.execPath, [validatorPath, "--bugs"], { encoding: "utf8", timeout: CLI_TIMEOUT_MS });
   assert.equal(result.status, 1);

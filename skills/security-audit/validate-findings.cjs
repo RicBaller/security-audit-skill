@@ -750,7 +750,7 @@ function run(argv) {
     contents = readFileWithinLimit(file);
   } catch (error) {
     const reason = error instanceof SafeInputError ? error.message : "input could not be opened or read safely";
-    console.error(`Failed to read findings JSON: ${reason}`);
+    console.error(`Failed to read ${kind} JSON: ${reason}`);
     return 1;
   }
 
@@ -758,7 +758,7 @@ function run(argv) {
     enforceJsonTextLimits(contents);
   } catch (error) {
     const reason = error instanceof JsonStructureError ? error.message : "invalid JSON structure";
-    console.error(`Failed to parse findings JSON: ${reason}`);
+    console.error(`Failed to parse ${kind} JSON: ${reason}`);
     return 1;
   }
 
@@ -766,7 +766,7 @@ function run(argv) {
   try {
     findings = JSON.parse(contents);
   } catch {
-    console.error("Failed to parse findings JSON: invalid JSON syntax");
+    console.error(`Failed to parse ${kind} JSON: invalid JSON syntax`);
     return 1;
   }
 
@@ -774,7 +774,7 @@ function run(argv) {
   try {
     errors = validateDocument(findings, schema, kind);
   } catch {
-    console.error("Failed to validate findings JSON: unexpected validation error");
+    console.error(`Failed to validate ${kind} JSON: unexpected validation error`);
     return 1;
   }
   for (const message of errors) console.error("ERROR:", escapeUnsafeDiagnosticCharacters(message));
