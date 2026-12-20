@@ -14,7 +14,7 @@ Split large targets by module, data flow, and lifecycle. Start with code that ha
 - Every bug needs a concrete trigger (`trigger.inputs`, `trigger.instructions`) and a wrong result, observed locally or derived step by step from the source (`trigger.observed_result`).
 - Do not hunt for a security impact. If one is plausible, set `security_relevant: true` and give the reason in `security_note`, then stop. Do not build an exploit or investigate it further.
 - Run code locally only under the sandbox and promotion rules in `SKILL.md`. Never contact deployed systems, production data, or live endpoints. If a control is missing, derive the result from source and say so.
-- Rate `impact.score` as `low`, `medium`, or `high` by the effect on a normal user or caller: data loss or silent corruption is high, wrong output on common input is medium, rare or cosmetic effects are low.
+- Rate `impact.score`: `low` = cosmetic or rare; `medium` = wrong result with a workaround; `high` = data loss, corrupt data, or outage of a core function.
 ```
 
 ## Error handling and data loss bug classes (subagent_type: `general`)
