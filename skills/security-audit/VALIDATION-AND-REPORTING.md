@@ -162,7 +162,7 @@ Write:
 4. Each confirmed finding: repository source location, lower-trust principal, target-native bounded reproduction, conditions, actual result, impact, priority rationale, and smallest source fix.
 5. A separate `NEEDS VALIDATION` table. Give each lead's title, repository trace, exact blocker, bounded local next step, and safe owner-observed deployment check. Do not assign severity or call it a confirmed vulnerability.
 6. Separate hardening notes and positive source patterns.
-7. Coverage summary from the ledger: covered, candidate, blocked, and deferred counts, plus important exclusions and the final critic result. Add one bug-round line: whether the bug round was on or off; if on, its `status` (with `incomplete_reason` when set), counts per impact, the number of `security_relevant` bugs, every unhunted subsystem with its reason, and a pointer to `BUGS.md`.
+7. Coverage summary from the ledger: covered, candidate, blocked, and deferred counts, plus important exclusions and the final critic result. Add one bug-round line: whether the bug round was on or off; if on, its `status` (with `incomplete_reason` when set), counts per impact, the number of `security_relevant` bugs (confirmed and `needs_validation` together), every unhunted subsystem with its reason, and a pointer to `BUGS.md`.
 
 Do not describe rejected records as findings. Mention their fingerprints only when they explain a prior disagreement or coverage decision.
 
@@ -188,7 +188,7 @@ Write only when `bug_round.enabled`, from `bugs.json` and `bug_round`. It is a s
 - Introduction: the round's `status` (with `incomplete_reason` when set) and every unhunted subsystem with its reason.
 - A leading block with every confirmed `security_relevant` bug, marked and with its `security_note`, before any impact group; do not assess their security impact further.
 - The remaining confirmed bugs grouped by impact, high to low.
-- A separate `NEEDS VALIDATION` section for `needs_validation` bugs: trace, blocker, and local plan, with no impact score.
+- A separate `NEEDS VALIDATION` section for `needs_validation` bugs: trace, blocker, and local plan, with no impact score. Mark each `security_relevant` one with its `security_note` and "not assessed further".
 - Rejected bugs only as a count.
 
 If the round was `skipped`, write a short `BUGS.md` that states the reason and lists no bugs. Bug records never change `findings.json`, verdicts, or severities.
