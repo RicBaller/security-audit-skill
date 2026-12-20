@@ -4,7 +4,7 @@ An optional round that hunts functional bugs: behavior that contradicts intended
 
 ## When it runs
 
-Run this round only when `run-metadata.json.bug_round.enabled` is `true`. The default is a `bug_round` object whose only field is `enabled` set to `false`; the user turns it on. When enabled, `bug_round` holds `enabled`, `budget` (integer or null), `subsystems` (array), `status` (`planned`, `complete`, `incomplete`, or `skipped`), and `incomplete_reason` (string or null).
+Run this round only when `run-metadata.json.bug_round.enabled` is `true`. The default is a `bug_round` object whose only field is `enabled` set to `false`; the user turns it on. When the user enables the round at setup, the parent sets `bug_round.status` to `planned`. When enabled, `bug_round` holds `enabled`, `budget` (integer or null), `subsystems` (array), `status` (`planned`, `complete`, `incomplete`, or `skipped`), and `incomplete_reason` (string or null).
 
 The round runs after Phase 5 and before Phase 6, so Phase 6 writes every output at once. The six phase numbers do not change.
 
@@ -20,7 +20,7 @@ If `run_status` is `incomplete` when Phase 5 ends, launch nothing: set `bug_roun
 
 `bug_round.budget` is separate from the security `budget`. It is spent only after Phase 5 completes, and security reserves are never available to it.
 
-- Before launching hunters, reserve about 30% of the bug budget for verifiers. Hunters use the rest, one per subsystem in the order `architecture.md` lists them. Record every subsystem the budget cannot reach and disclose it in the report.
+- Before launching hunters, reserve about 30% of the bug budget for verifiers, rounded up, and at least one verifier. Hunters use the rest (the hunting allowance), one per subsystem in the order `architecture.md` lists them. A subsystem the hunting allowance cannot reach is not hunted; see Unhunted subsystems below.
 - If `bug_round.budget` is `null`, launch one hunter per subsystem and one verifier per unique candidate, with no cap. State the expected agent count to the user before the first hunter.
 - If the budget runs out before every candidate is validated, validate candidates in fingerprint order, set `bug_round.status` to `incomplete` and `bug_round.incomplete_reason` to `bug_validation_budget_exhausted`, and leave every unvalidated candidate out of `bugs.json`. An incomplete bug round does not make the security run incomplete.
 
@@ -62,7 +62,8 @@ procedure block included verbatim in this prompt.
 Start from each seed lead, then hunt the subsystem from scratch. For every candidate,
 cite the source that states the intended behavior, give a concrete trigger, and
 state the wrong result. Stop a line of investigation as soon as it is settled either
-way. Do not investigate security impact: mark it and move on.
+way. If a bug could have a security consequence, set `security_relevant: true` with
+a `security_note` that gives the reason, and do not investigate it further.
 
 Use one source-derived fingerprint per root cause. It must match
 `^bug:[A-Za-z0-9][A-Za-z0-9._:/@+-]*$` (for example `bug:<module>:<slug>`) and must
@@ -128,7 +129,7 @@ Each `candidates` entry follows a branch of `bug-schema.json` but uses `proposed
 - `proposed_verdict` set to `needs_validation`: include every field required by that branch other than `verdict`: `fingerprint`, `title`, `description`, `subsystem`, `claimed_root_cause`, nonempty `blockers`, `validation_plan` with a `local` step, ordered `trace`, `evidence`, and `security_relevant`. Do not include `root_cause`, `intended_behavior`, `trigger`, `impact`, `confidence`, `remediation`, or `reason`.
 - In both branches, `security_relevant` set to `true` requires a visible `security_note`; `false` forbids it.
 
-All source paths are repository-relative, never absolute or traversal paths. A trace with several entries begins at `entrypoint`, ends at `sink`, and labels intermediate steps `propagation`. The parent discards a malformed or prose-wrapped result without repairing it. That subsystem is then reported as not hunted, unless the budget permits one fresh hunter for it.
+All source paths are repository-relative, never absolute or traversal paths. A trace with several entries begins at `entrypoint`, ends at `sink`, and labels intermediate steps `propagation`. The parent discards a malformed or prose-wrapped result without repairing it. That subsystem is not hunted, unless the hunting allowance pays for one fresh hunter for it; that retry never comes from the verifier reserve. See Unhunted subsystems below.
 
 ## Bug verifiers (subagent_type: `general`)
 
@@ -180,4 +181,8 @@ The parent alone writes `<output-dir>/bugs.json`: a top-level array of the final
 node <skill-dir>/validate-findings.cjs --bugs <output-dir>/bugs.json
 ```
 
-Fix every reported error before Phase 6; validator success proves format only, never that a bug is real. When every candidate was validated and the validator passes, set `bug_round.status` to `complete` and `bug_round.incomplete_reason` to null. When the budget rule applied, keep `incomplete` with `bug_validation_budget_exhausted`; `bugs.json` still holds only validated records and must still pass the validator.
+Before Phase 6, the parent fixes only serialization and ordering errors the validator reports. A record that fails on content is discarded or sent to a fresh verifier, never edited; validator success proves format only, never that a bug is real. When every candidate from the launched hunters was validated and the validator passes, set `bug_round.status` to `complete` and `bug_round.incomplete_reason` to null. When the budget rule applied, keep `incomplete` with `bug_validation_budget_exhausted`; `bugs.json` still holds only validated records and must still pass the validator.
+
+## Unhunted subsystems
+
+`bug_round.status` set to `complete` means every candidate from the launched hunters was validated, not that every subsystem was hunted. The parent lists every subsystem that was not hunted, whether the hunting allowance could not reach it or its hunter result was discarded, with that reason, in one place per report file: the bug-round line in the `REPORT.md` coverage section and the introduction of `BUGS.md`.
