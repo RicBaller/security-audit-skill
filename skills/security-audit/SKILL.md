@@ -182,7 +182,7 @@ In full audit mode, follow all six phases in order:
 
 **Optional bug round** — only when `bug_round.enabled`; see [BUG-ROUND.md](BUG-ROUND.md). It runs after step 5 and before step 6, and does not renumber the phases.
 
-Do not end the run before one of exactly two terminal states: (a) all Phase 6 artifacts are written and both validators pass, or (b) `run_status: "incomplete"` is recorded with its exact reason and the gap is disclosed in the report. When `bug_round.enabled`, terminal state (a) also requires `validate-findings.cjs --bugs` to pass on `bugs.json`, or `bug_round.status` to be `incomplete` or `skipped` with its reason disclosed in the report; an incomplete or skipped bug round does not by itself make `run_status` incomplete. Never stop mid-phase.
+Do not end the run before one of exactly two terminal states: (a) all Phase 6 artifacts are written and both validators pass, or (b) `run_status: "incomplete"` is recorded with its exact reason and the gap is disclosed in the report. When `bug_round.enabled`, terminal state (a) also requires `validate-findings.cjs --bugs` to pass on `bugs.json` unless `bug_round.status` is `skipped`; an `incomplete` or `skipped` reason is disclosed in the report; an incomplete or skipped bug round does not by itself make `run_status` incomplete. Never stop mid-phase.
 
 ## Anti-patterns
 

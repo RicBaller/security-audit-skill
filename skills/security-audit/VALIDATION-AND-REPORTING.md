@@ -186,7 +186,8 @@ For every unresolved record, copy the source trace, verified evidence, exact blo
 Write only when `bug_round.enabled`, from `bugs.json` and `bug_round`. It is a separate file beside `REPORT.md`, never merged into it.
 
 - Introduction: the round's `status` (with `incomplete_reason` when set) and every unhunted subsystem with its reason.
-- Confirmed bugs grouped by impact, high to low. List `security_relevant` bugs first within the report, marked, with their `security_note`; do not assess their security impact further.
+- A leading block with every confirmed `security_relevant` bug, marked and with its `security_note`, before any impact group; do not assess their security impact further.
+- The remaining confirmed bugs grouped by impact, high to low.
 - A separate `NEEDS VALIDATION` section for `needs_validation` bugs: trace, blocker, and local plan, with no impact score.
 - Rejected bugs only as a count.
 
