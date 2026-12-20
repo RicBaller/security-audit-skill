@@ -15,7 +15,7 @@ All skill files live in `skills/security-audit/` (the folder layout is required 
 
 | File | Lines | Role | Loaded when |
 |---|---|---|---|
-| `README.md` (root) | 109 | Human overview, install, usage, design principles. Has a files table that must list every skill file. | Humans |
+| `README.md` (root) | 111 | Human overview, install, usage, design principles. Has a files table that must list every skill file. | Humans |
 | `SKILL.md` | 198 | Entry point. Frontmatter (`name`, `description` = trigger text). Operating modes, platform terminology, universal execution safety, full-audit setup, write isolation + artifact promotion procedure (canonical numbered list), `run-metadata.json`, prior runs, profiles, budget rules, core principles, severity anchors, 6-phase overview, terminal states, anti-patterns. | Always when the skill triggers |
 | `RECONNAISSANCE.md` | 156 | Phase 1: four recon agent prompts (1a–1d), prior-run input rules, `architecture.md` contents (~1,000-word cap), companion selection, **coverage-ledger contract** (unit shape, `coverage_id` derivation, state table, `attempts` archive). | Full audit, Phase 1 |
 | `HUNTING.md` | 251 | Phase 2: hunter assignment and priority order, required 9-part hunter prompt, verbatim blocks (core hunting method, promotion procedure, candidate gate), local validation boundaries, **structured hunter result** JSON, parent consolidation, **coverage-critic** JSON and wave loop, profile/budget bounds. | Full audit, Phase 2 |
