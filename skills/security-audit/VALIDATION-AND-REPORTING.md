@@ -162,7 +162,7 @@ Write:
 4. Each confirmed finding: repository source location, lower-trust principal, target-native bounded reproduction, conditions, actual result, impact, priority rationale, and smallest source fix.
 5. A separate `NEEDS VALIDATION` table. Give each lead's title, repository trace, exact blocker, bounded local next step, and safe owner-observed deployment check. Do not assign severity or call it a confirmed vulnerability.
 6. Separate hardening notes and positive source patterns.
-7. Coverage summary from the ledger: covered, candidate, blocked, and deferred counts, plus important exclusions and the final critic result.
+7. Coverage summary from the ledger: covered, candidate, blocked, and deferred counts, plus important exclusions and the final critic result. Add one bug-round line: whether the bug round was on or off; if on, its `status` (with `incomplete_reason` when set), counts per impact, the number of `security_relevant` bugs, every unhunted subsystem with its reason, and a pointer to `BUGS.md`.
 
 Do not describe rejected records as findings. Mention their fingerprints only when they explain a prior disagreement or coverage decision.
 
@@ -180,6 +180,17 @@ For each confirmed `medium`, `high`, or `critical` record, copy the complete sou
 #### `NEEDS-VALIDATION.md`
 
 For every unresolved record, copy the source trace, verified evidence, exact blocker, affected boundary, and each applicable bounded local or owner-observed resolution plan. Keep these as prioritized leads without severity. Do not turn them into live test guidance or assume the missing deployment fact.
+
+#### `BUGS.md`
+
+Write only when `bug_round.enabled`, from `bugs.json` and `bug_round`. It is a separate file beside `REPORT.md`, never merged into it.
+
+- Introduction: the round's `status` (with `incomplete_reason` when set) and every unhunted subsystem with its reason.
+- Confirmed bugs grouped by impact, high to low. List `security_relevant` bugs first within the report, marked, with their `security_note`; do not assess their security impact further.
+- A separate `NEEDS VALIDATION` section for `needs_validation` bugs: trace, blocker, and local plan, with no impact score.
+- Rejected bugs only as a count.
+
+If the round was `skipped`, write a short `BUGS.md` that states the reason and lists no bugs. Bug records never change `findings.json`, verdicts, or severities.
 
 HTTP is one possible native interface, not the default. A library finding may use a function call, a parser a fixture, a CLI a command, a desktop app an IPC or file action, and infrastructure a locally rendered policy. Do not require an endpoint, external account, or live environment that the target does not have.
 

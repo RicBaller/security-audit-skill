@@ -83,7 +83,9 @@ Before execution, the parent opens and retains trusted, non-inheritable director
 
 For a reproduced check, record the command, exact test input, sandbox limits, and only the allowlisted environment variable names plus safe non-secret values needed to reproduce it. Never capture or copy the ambient environment, inherited variables, credential values, authentication state, or unrelated host paths. Launch from an empty environment rather than trying to redact one after execution.
 
-Before delegation, the parent writes `run-metadata.json` with at least `run_id`, `repo`, `target`, `source_ref`, `profile`, `scope_paths`, `budget` (null if unset), `execution_policy: "sandboxed-source-and-local-only"`, selected companion files, prior-run paths, shared-file owners, and `run_status: "in_progress"`. Update metadata only when those facts change; candidate state belongs in the coverage ledger and `findings.json`.
+Before delegation, the parent writes `run-metadata.json` with at least `run_id`, `repo`, `target`, `source_ref`, `profile`, `scope_paths`, `budget` (null if unset), `execution_policy: "sandboxed-source-and-local-only"`, selected companion files, prior-run paths, shared-file owners, `bug_round`, and `run_status: "in_progress"`. Update metadata only when those facts change; candidate state belongs in the coverage ledger and `findings.json`.
+
+`bug_round` defaults to `{"enabled": false}`. Enable it only when the user asks for the optional functional bug round, and then record `{"enabled": true, "budget": <integer or null>, "subsystems": [...], "status": "planned", "incomplete_reason": null}`; `status` is one of `planned`, `complete`, `incomplete`, or `skipped`. [BUG-ROUND.md](BUG-ROUND.md) defines the round and its outputs (`bugs.json`, `BUGS.md`), which are also parent-written.
 
 ## Full audit planning
 
@@ -133,6 +135,8 @@ Before wave 1, update the pre-recon estimate with seeded units, implied hunter c
 
 A strict total-agent budget can still be exceeded by an unexpectedly large candidate set or by a material Phase 5 replacement that needs another independent verifier. If the remaining budget cannot validate every candidate, stop hunting, validate candidates in fingerprint order while the budget permits, and set `run_status: "incomplete"` plus `incomplete_reason: "validation_budget_exhausted"`. Keep each unvalidated fingerprint linked to a `candidate` ledger unit with that unresolved reason. Do not put an unvalidated candidate in `findings.json`, relabel it `needs_validation`, or report the run as complete. Phase 6 may produce a partial report only if its first section states that candidate validation is incomplete and lists the affected fingerprints and units. Never exceed a user-set strict budget silently.
 
+When the bug round is enabled, `bug_round.budget` is a separate allowance. It is spent only after Phase 5 and never draws on the security critic, validation, or verifier reserves above.
+
 ## Core principles
 
 ### Require a boundary and result
@@ -174,9 +178,11 @@ In full audit mode, follow all six phases in order:
 3. **Candidate validation** — consolidate fingerprints and give every candidate to a fresh source verifier as defined in [VALIDATION-AND-REPORTING.md](VALIDATION-AND-REPORTING.md).
 4. **Structured output** — write all final `confirmed`, `needs_validation`, and `rejected` records to `findings.json`; validate it with `report-schema.json` and `validate-findings.cjs`, and validate the coverage claim with `validate-coverage-ledger.cjs`.
 5. **Independent record verification** — use fresh agents to verify final source claims and reconcile corrections or state changes.
-6. **Target-neutral report** — derive `REPORT.md`, `FINDINGS-DETAIL.md`, and `NEEDS-VALIDATION.md` from the final records, with no live-probe instructions.
+6. **Target-neutral report** — derive `REPORT.md`, `FINDINGS-DETAIL.md`, and `NEEDS-VALIDATION.md` from the final records, with no live-probe instructions. When the bug round ran, also derive `BUGS.md` from `bugs.json`.
 
-Do not end the run before one of exactly two terminal states: (a) all Phase 6 artifacts are written and both validators pass, or (b) `run_status: "incomplete"` is recorded with its exact reason and the gap is disclosed in the report. Never stop mid-phase.
+**Optional bug round** — only when `bug_round.enabled`; see [BUG-ROUND.md](BUG-ROUND.md). It runs after step 5 and before step 6, and does not renumber the phases.
+
+Do not end the run before one of exactly two terminal states: (a) all Phase 6 artifacts are written and both validators pass, or (b) `run_status: "incomplete"` is recorded with its exact reason and the gap is disclosed in the report. When `bug_round.enabled`, terminal state (a) also requires `validate-findings.cjs --bugs` to pass on `bugs.json`, or `bug_round.status` to be `incomplete` or `skipped` with its reason disclosed in the report; an incomplete or skipped bug round does not by itself make `run_status` incomplete. Never stop mid-phase.
 
 ## Anti-patterns
 
