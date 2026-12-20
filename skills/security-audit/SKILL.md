@@ -79,13 +79,13 @@ Before execution, the parent opens and retains trusted, non-inheritable director
 10. Never recursively copy or glob scratch, extract an archive into artifacts, or open or promote a symlink, FIFO, socket, device, directory, hard-linked file, changing file, or file that exceeds its bound.
 11. If any check is unavailable, cannot be enforced, or fails, discard the scratch entry; if it is decisive evidence, retain `needs_validation` with the exact promotion blocker.
 
-[HUNTING.md](HUNTING.md) and [VALIDATION-AND-REPORTING.md](VALIDATION-AND-REPORTING.md) carry this procedure as one identical fenced block for hunter and verifier prompts; it states the same rules in the same order as this list.
+[HUNTING.md](HUNTING.md), [VALIDATION-AND-REPORTING.md](VALIDATION-AND-REPORTING.md), and [BUG-ROUND.md](BUG-ROUND.md) carry this procedure as one identical fenced block for hunter and verifier prompts; it states the same rules in the same order as this list.
 
 For a reproduced check, record the command, exact test input, sandbox limits, and only the allowlisted environment variable names plus safe non-secret values needed to reproduce it. Never capture or copy the ambient environment, inherited variables, credential values, authentication state, or unrelated host paths. Launch from an empty environment rather than trying to redact one after execution.
 
 Before delegation, the parent writes `run-metadata.json` with at least `run_id`, `repo`, `target`, `source_ref`, `profile`, `scope_paths`, `budget` (null if unset), `execution_policy: "sandboxed-source-and-local-only"`, selected companion files, prior-run paths, shared-file owners, `bug_round`, and `run_status: "in_progress"`. Update metadata only when those facts change; candidate state belongs in the coverage ledger and `findings.json`.
 
-`bug_round` defaults to `{"enabled": false}`. Enable it only when the user asks for the optional functional bug round, and then record `{"enabled": true, "budget": <integer or null>, "subsystems": [...], "status": "planned", "incomplete_reason": null}`; `status` is one of `planned`, `complete`, `incomplete`, or `skipped`. [BUG-ROUND.md](BUG-ROUND.md) defines the round and its outputs (`bugs.json`, `BUGS.md`), which are also parent-written.
+`bug_round` defaults to `{"enabled": false}`. Enable it only when the user asks for the optional functional bug round, and then record `{"enabled": true, "budget": <integer or null>, "subsystems": [], "status": "planned", "incomplete_reason": null}`; `subsystems` is filled when the bug round reads `architecture.md`; `status` is one of `planned`, `complete`, `incomplete`, or `skipped`. [BUG-ROUND.md](BUG-ROUND.md) defines the round and its outputs (`bugs.json`, `BUGS.md`), which are also parent-written.
 
 ## Full audit planning
 

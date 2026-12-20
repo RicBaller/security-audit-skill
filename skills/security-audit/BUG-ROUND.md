@@ -14,7 +14,7 @@ If `run_status` is `incomplete` when Phase 5 ends, launch nothing: set `bug_roun
 
 - **Subsystems.** Take the subsystems from `architecture.md` and record them in `bug_round.subsystems`. In a `quick` run, use one assignment that covers every in-scope subsystem. In a scoped run, use only in-scope subsystems.
 - **Seed leads per subsystem.** From `findings.json`, take `rejected` records that failed only because no trust boundary or security result existed, and from ledger bookkeeping take hunter `hardening` notes that describe a functional defect. Give each lead, limited to its source fingerprint or note, title, and one-sentence claim, to the hunter of the matching subsystem. Hunters also hunt from scratch; a lead is a starting point, not a candidate.
-- **Prior runs are not used.** This round does not read prior `bugs.json` files or carry prior records. Report numbering starts again in every run.
+- **Prior runs are not used.** This round does not read prior `bugs.json` files or carry prior records. B/BNV report numbering is defined by the report format.
 
 ## Budget
 
@@ -133,7 +133,7 @@ All source paths are repository-relative, never absolute or traversal paths. A t
 
 ## Bug verifiers (subagent_type: `general`)
 
-The parent consolidates hunter candidates by fingerprint and then by root cause, and gives every unique candidate to a fresh `general` verifier that did not hunt it. Each verifier gets a canonical lowercase unique ID and its own `scratch/` plus parent-owned `artifacts/`. It receives only the candidate, the cited paths, the architecture facts needed to read them, the `FUNCTIONAL-BUGS.md` `Validation rules` block verbatim, the promotion procedure block above verbatim, the source/local execution boundary, the `confirmed` and `needs_validation` fingerprints, titles, and root causes from `findings.json`, and the `confirmed`, `needs_validation`, and `rejected` branches of `bug-schema.json` copied verbatim. It must not receive another verifier's conclusion.
+The parent consolidates hunter candidates by fingerprint and then by root cause, and gives every unique candidate to a fresh `general` verifier that did not hunt it. Each verifier gets a canonical lowercase unique ID and its own `scratch/` plus parent-owned `artifacts/`. It receives only the candidate, the cited paths, the architecture facts needed to read them, the `FUNCTIONAL-BUGS.md` `Validation rules` block verbatim, the promotion procedure block above verbatim, the source/local execution boundary, the `confirmed` and `needs_validation` fingerprints, titles, and root causes (or claimed root causes) from `findings.json`, and the `confirmed`, `needs_validation`, and `rejected` branches of `bug-schema.json` copied verbatim. It must not receive another verifier's conclusion.
 
 #### Bug-verifier prompt
 
