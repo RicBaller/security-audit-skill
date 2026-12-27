@@ -143,6 +143,8 @@ test("the workflow round: groups, labels, numbers, and what was not investigated
   assert.match(w, /\*\*Vastgelegde bedoeling:\*\* `docs\/m\.md:7`: the coupon can be used again/);
   assert.match(w, /Niet onderzochte deelsystemen: `mail` \(no reply\)\. Niet onderzochte ketens: 1: a nightly sync \(`src\/s\.php:3`\)/);
   assert.match(files["REPORT.md"], /Workflow-ronde: aan; status complete; standaard, maximaal 25 ketens; 2 besluit nodig, 1 in strijd met de bedoeling, 1 eerder bevestigd als bedoeld, 1 niet bevestigd, 1 verworpen/);
+  assert.equal(w.match(/^\*\*Fix-branch:\*\* nee$/gm).length, 5);
+  assert.deepEqual(check({ ...files, "WORKFLOWS.md": w.replace("**Fix-branch:** nee", "**Fix-branch:** ja: `0a1b2c3d`") }, d), []);
   assert.match(check({ ...files, "WORKFLOWS.md": w.replace("## W01 \u2014 Effect b", "## W01 \u2014 Other") }, d).join("\n"), /W01: title/);
   assert.match(check({ ...files, "WORKFLOWS.md": undefined }, d).join("\n"), /there is no WORKFLOWS\.md/);
 });
