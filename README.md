@@ -234,7 +234,7 @@ The six-phase audit runs these phases:
 5. **Independent record verification** -- fresh agents verify final source claims. Material replacements receive another independent verifier.
 6. **Target-neutral reporting** -- derive `REPORT.md`, `FINDINGS-DETAIL.md`, and `NEEDS-VALIDATION.md` from the verified records and coverage ledger.
 
-Optionally, when you ask for it, a **functional bug round** runs after Phase 5 and before Phase 6. It hunts behavior that contradicts what the source itself states as intended, validates each candidate with a fresh verifier, and writes `bugs.json` and `BUGS.md` next to the security report. It has its own budget, never changes security findings, and is validated with `validate-findings.cjs --bugs`.
+Optionally, when you ask for it, a **functional bug round** runs after either full audit (in the six-phase audit: after Phase 5 and before Phase 6). It hunts behavior that contradicts what the source itself states as intended, validates each candidate with a fresh verifier, and writes `bugs.json` and `BUGS.md` next to the security report. It has its own budget, never changes security findings, and is validated with `validate-findings.cjs --bugs`.
 
 The parent runs `validate-coverage-ledger.cjs` after creating the ledger and after each later ledger update. It runs `validate-findings.cjs` in Phase 4 and again after every Phase 5 replacement.
 
@@ -264,6 +264,7 @@ Multiple runs against the same repo are additive. The skill uses prior ledgers a
 | `DESKTOP-MOBILE-AND-LOCAL-IPC.md` | Native app, deep-link, webview, exported-component, helper, daemon, and local-IPC hunting classes |
 | `FUNCTIONAL-BUGS.md` | Functional bug classes for the optional bug round |
 | `BUG-ROUND.md` | Optional bug round procedure: budget, bug hunters, verifiers, `bugs.json` output |
+| `OWNER-REPORT.md`, `owner-report.cjs` | Writes and checks the report files of an owner's own (Dutch) format from the data of either full audit |
 | `VALIDATION-AND-REPORTING.md` | Phases 3–6 candidate validation, structured output, record verification, and reporting |
 | `report-schema.json` | JSON schema for all three `findings.json` verdicts |
 | `bug-schema.json` | JSON schema for `bugs.json` verdicts |
