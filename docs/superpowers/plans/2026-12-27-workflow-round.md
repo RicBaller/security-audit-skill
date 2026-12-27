@@ -4,7 +4,7 @@
 
 **Goal:** Een optionele ronde die impliciete workflows vindt, vanuit de broncode bewijst en per geval één vraag aan de eigenaar stelt.
 
-**Architecture:** Eerst een testset met telscript en een nulmeting, dan de prompts in `WORKFLOW-ROUND.md`, dan opnieuw meten. Alleen als de meting slaagt volgen `workflow-schema.json`, `validate-findings.cjs --workflows` en `WORKFLOWS.md` uit `owner-report.cjs`.
+**Architecture:** Eerst een testset met telscript, dan de prompts in `WORKFLOW-ROUND.md`, dan meten. Alleen als de meting slaagt volgen `workflow-schema.json`, `validate-findings.cjs --workflows` en `WORKFLOWS.md` uit `owner-report.cjs`.
 
 **Tech Stack:** Markdown-prompts, Node.js (CommonJS, zonder dependencies, `node:test`), Python 3.11 standaardbibliotheek voor `bench/`.
 
@@ -18,7 +18,7 @@
 - Agents zijn alleen-lezen; niets wordt uitgevoerd. De ronde staat standaard uit.
 - `DATA_RULE` en `SECRET_RULE` komen uit `prompt-parts.md`; kopieer hun tekst niet.
 - Schema gebruikt alleen `SUPPORTED_KEYWORDS`, zonder `$ref`. Gedrag voor `findings.json` en `--bugs` verandert niet.
-- Metingen kosten agents: vraag vóór Task 2 en Task 4 akkoord.
+- Metingen kosten agents: vraag vóór Task 4 akkoord.
 - Branch `feat/workflow-round`. Conventional Commits, geen AI-regel, niet pushen. Bestanden buiten de repo alleen met akkoord.
 
 ## Review Focus
@@ -37,7 +37,7 @@
 - Create: `bench/workflows/app/**`, `bench/workflows/expected.json`, `bench/workflows/score.py`, `bench/workflows/test_score.py`, `bench/workflows/README.md`
 
 **Interfaces:**
-- Produces: antwoordformaat van elke meting: een JSON-array van `{"title", "outcome", "security_relevant", "trace": [{"file", "line", "description"}]}`.
+- Produces: antwoordformaat van elke meting: een JSON-array van `{"title", "verdict", "security_relevant", "trace": [{"file", "line", "description"}]}`.
 - Produces: `score(records: list, cases: list) -> dict` met `correct`, `found`, `decoys`, `wrong_outcome`, `extra`, `passed`.
 - Produces: `python3 bench/workflows/score.py <reply.json>...`; exit 0 = elke meting haalt de grens, 1 = niet, 2 = foute invoer.
 
@@ -47,29 +47,23 @@
 - [x] **Step 4:** Tests slagen; `php -l` op elk PHP-bestand als PHP er is.
 - [x] **Step 5:** Commit `test(bench): add implicit workflow cases to measure the workflow round`.
 
-### Task 2: Nulmeting (akkoord nodig, 3 agents)
-
-**Files:** Create: `bench/workflows/baseline-prompt.md`
-
-- [ ] **Step 1:** Schrijf de gewone prompt: zoek impliciete workflows, met de vier uitkomsten in één zin elk en het antwoordformaat van Task 1. Geen methode.
-- [ ] **Step 2:** Kopieer `app/` naar een lege tijdelijke map zonder "bench" of "workflow" in het pad. Draai drie verse alleen-lezen agents, die alleen dat pad krijgen.
-- [ ] **Step 3:** Tel met `score.py` en lees de titels na: komt starter en effect echt overeen? Zet cijfers, model en datum in `README.md`; commit.
+### Task 2: Nulmeting — vervallen op verzoek van de eigenaar
 
 ### Task 3: Prompts van de ronde
 
 **Files:** Create: `skills/security-audit/WORKFLOW-ROUND.md`
 
 **Interfaces:**
-- Produces: inventaris `{"subsystem", "workflows": [{"id", "name", "starter": {"kind", "at"}, "writes": [{"field", "at"}], "sends": [{"what", "at"}], "announced": [{"where", "at"}], "reverse": {"at"} | null}], "notes"}`.
-- Produces: onderzoeker `{"candidates": [record], "notes"}`; controleur `{"decision", "record"}`.
+- Produces: inventaris `{"subsystem", "chains": [...], "notes"}`.
+- Produces: onderzoeker `{"candidates": [record], "notes"}`; controleur `{"decisions": [{"fingerprint", "record"}], "notes"}`; velden zoals in `WORKFLOW-ROUND.md`.
 
-- [ ] **Step 1:** Schrijf de secties `When it runs`, `Inventory`, `Selection`, `Investigators`, `Refuters`, `Outcomes`, `Earlier answers`, `Output` volgens het ontwerp. `Selection` bevat de limiet van 25, `deep` zonder limiet en de vijf voorrangsregels.
-- [ ] **Step 2:** `node --test skills/security-audit/attack-classes.test.cjs` slaagt (geen gekopieerde prompttekst). Commit `feat(security-audit): add workflow round prompts to find unannounced automatic behavior`.
+- [x] **Step 1:** Schrijf de secties `When it runs`, `Inventory`, `Selection`, `Investigators`, `Refuters`, `Outcomes`, `Earlier answers`, `Output` volgens het ontwerp. `Selection` bevat de limiet van 25, `deep` zonder limiet en de vijf voorrangsregels.
+- [x] **Step 2:** `node --test skills/security-audit/attack-classes.test.cjs` slaagt (geen gekopieerde prompttekst). Commit `feat(security-audit): add workflow round prompts to find unannounced automatic behavior`.
 
 ### Task 4: Meting en besluit (akkoord nodig, 21 tot 27 agents)
 
-- [ ] **Step 1:** Draai de ronde drie keer op een verse kopie van `app/`; tel en lees na zoals in Task 2.
-- [ ] **Step 2:** Vergelijk met de nulmeting volgens de drie eisen in het ontwerp. Haalt de ronde ze niet: stop, leg de cijfers voor en ga niet door met Task 5.
+- [ ] **Step 1:** Draai de ronde drie keer op een verse kopie van `app/`; in een pad zonder "bench" of "workflow"; de agents krijgen alleen dat pad. Tel met `score.py` en lees de titels na.
+- [ ] **Step 2:** Vergelijk met de twee eisen in het ontwerp. Haalt de ronde ze niet: stop, leg de cijfers voor en ga niet door met Task 5.
 - [ ] **Step 3:** Zet de cijfers in `bench/workflows/README.md`; commit.
 
 ### Task 5: Schema en validator

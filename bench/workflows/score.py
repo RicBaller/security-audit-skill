@@ -3,7 +3,7 @@
 
 Usage: python3 score.py <reply.json>...
 
-A reply is a JSON array of {"title", "outcome", "security_relevant", "trace": [{"file", "line", "description"}]}.
+A reply is a JSON array of {"title", "verdict", "security_relevant", "trace": [{"file", "line", "description"}]}.
 A record belongs to a case when its trace holds a starter file and an effect file of that case. The match is by file
 only: read the printed titles, and correct the result by hand when a record states another behavior in the same files.
 Exit status: 0 every reply passes, 1 a reply does not pass, 2 a reply cannot be read.
@@ -27,9 +27,9 @@ def case_of(record, cases):
 def score(records, cases):
     found, correct, decoys, extra = set(), set(), set(), []
     for record in records:
-        if record["outcome"] not in OUTCOMES:
-            raise ValueError(f"unknown outcome {record['outcome']!r}")
-        if record["outcome"] == "rejected":
+        if record["verdict"] not in OUTCOMES:
+            raise ValueError(f"unknown verdict {record['verdict']!r}")
+        if record["verdict"] == "rejected":
             continue
         case = case_of(record, cases)
         if case is None:
@@ -38,7 +38,7 @@ def score(records, cases):
             decoys.add(case["id"])
         else:
             found.add(case["id"])
-            if record["outcome"] == case["outcome"] and (not case.get("security_relevant") or record.get("security_relevant") is True):
+            if record["verdict"] == case["outcome"] and (not case.get("security_relevant") or record.get("security_relevant") is True):
                 correct.add(case["id"])
     return {"correct": sorted(correct), "found": sorted(found), "wrong_outcome": sorted(found - correct), "decoys": sorted(decoys),
             "extra": extra, "passed": len(correct) >= MIN_CORRECT and len(decoys) <= MAX_DECOYS}
@@ -62,7 +62,7 @@ def main(paths):
               f"{len(result['decoys'])}/5 decoys, {len(result['extra'])} extra")
         for record in records:
             case = case_of(record, cases)
-            print(f"  [{case['id'] if case else '-'}] {record['outcome']}: {record['title']}")
+            print(f"  [{case['id'] if case else '-'}] {record['verdict']}: {record['title']}")
         if result["wrong_outcome"]:
             print(f"  wrong outcome or flag: {result['wrong_outcome']}")
     mean = lambda key: sum(len(r[key]) for r in results) / len(results)

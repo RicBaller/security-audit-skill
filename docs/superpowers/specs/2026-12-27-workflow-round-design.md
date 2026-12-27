@@ -12,7 +12,7 @@ De workflow-ronde vindt dat gedrag, bewijst het vanuit de code en legt de eigena
 
 Voorbeeld: "Bij het importeren van leden worden handmatig toegevoegde groepen verwijderd."
 
-**Geslaagd als** de ronde op de testset meer echte gevallen vindt dan een gewone prompt, en onschuldige gevallen met rust laat (zie Testset).
+**Geslaagd als** de ronde op de testset minstens 6 van de 8 echte gevallen vindt, en onschuldige gevallen met rust laat (zie Testset).
 
 **Niet het doel:**
 - beveiligingslekken bevestigen of een ernst geven;
@@ -160,16 +160,15 @@ Een kleine, verzonnen reserveringsapp met 40 kleine bestanden in `bench/workflow
 | 12 | Taak die verlopen sessies opruimt | Technisch, zonder gevolg voor de gebruiker |
 | 13 | Commentaar "verwijdert alle reserveringen" boven code die alleen archiveert | Het beweerde gedrag bestaat niet |
 
-**Meting:** drie keer de workflow-ronde en drie keer een gewone prompt ("zoek impliciete workflows") met hetzelfde model. Een geval telt als gevonden wanneer starter én effect kloppen.
+**Meting:** drie keer de workflow-ronde met hetzelfde model. De vergelijking met een gewone prompt vervalt op verzoek van de eigenaar (27 december 2026); de meting toont dus niet of de ronde beter is dan een gewone vraag. Een geval telt als gevonden wanneer starter én effect kloppen.
 
 **De ronde is goed genoeg als:**
 - elke keer minstens 6 van de 8 gevallen gevonden zijn, met de juiste uitkomst;
-- elke keer hoogstens 1 van de 5 lokvallen gemeld is;
-- het gemiddelde beter is dan de gewone prompt, op gevonden gevallen of op valse meldingen, en op het andere punt niet slechter.
+- elke keer hoogstens 1 van de 5 lokvallen gemeld is.
 
 Haalt hij dat niet, dan pas ik de ronde aan of stoppen we. Omdat de set klein is en ik hem zelf maak, bewijst hij alleen dat de methode werkt. Daarna volgt één echte repository die jij kiest.
 
-Schatting: 7 tot 9 agents per meting van de ronde en 1 per gewone prompt, dus 24 tot 30 in totaal. Elke aanpassing met een nieuwe meting kost opnieuw 21 tot 27.
+Schatting: 7 tot 9 agents per meting, dus 21 tot 27 in totaal. Elke aanpassing met een nieuwe meting kost opnieuw 21 tot 27.
 
 ## Wat er verandert
 
@@ -184,7 +183,7 @@ Schatting: 7 tot 9 agents per meting van de ronde en 1 per gewone prompt, dus 24
 | `~/.claude/formats/security-audit-format.md` | `WORKFLOWS.md` toevoegen; buiten de repo, dus alleen met jouw akkoord |
 | `~/.claude/skills/security-audit-v2` | Bijwerken na de meting, alleen met jouw akkoord |
 
-**Volgorde:** eerst testset en gewone prompt meten, dan de prompts van de ronde, dan opnieuw meten. Pas als dat goed is, volgen schema, rapport en documentatie. Zo bouwen we geen rapport rond een methode die niet werkt.
+**Volgorde:** eerst de testset, dan de prompts van de ronde, dan meten. Pas als dat goed is, volgen schema, rapport en documentatie. Zo bouwen we geen rapport rond een methode die niet werkt.
 
 ## Vastgelegde keuzes
 

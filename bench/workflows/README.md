@@ -14,4 +14,4 @@ and made by the authors of the round: it shows that the method works, not how we
 
 ## Results
 
-None yet.
+None yet. There is no comparison with a plain prompt: the owner chose to skip it.

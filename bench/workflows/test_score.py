@@ -15,7 +15,7 @@ DECOYS = [c for c in CASES if c["kind"] == "decoy"]
 
 def record(case, **change):
     files = dict.fromkeys([case["starter"][0], case["effect"][0]])
-    return {"title": case["name"], "outcome": case.get("outcome", "decision_needed"), "security_relevant": case.get("security_relevant", False),
+    return {"title": case["name"], "verdict": case.get("outcome", "decision_needed"), "security_relevant": case.get("security_relevant", False),
             "trace": [{"file": f, "line": 1, "description": "x"} for f in files], **change}
 
 
@@ -32,15 +32,15 @@ class Score(unittest.TestCase):
             self.assertEqual(result["found"] + result["decoys"], [case["id"]])
 
     def test_wrong_outcome_or_flag_is_found_but_not_correct(self):
-        result = score([record(REAL[6], outcome="decision_needed"), record(REAL[5], security_relevant=False)], CASES)
+        result = score([record(REAL[6], verdict="decision_needed"), record(REAL[5], security_relevant=False)], CASES)
         self.assertEqual((result["found"], result["correct"], result["wrong_outcome"]), ([6, 7], [], [6, 7]))
 
     def test_rejected_duplicate_extra_and_unknown(self):
         other = record(REAL[0], title="other", trace=[{"file": "web/src/api.ts", "line": 1, "description": "x"}])
-        result = score([record(DECOYS[0], outcome="rejected"), record(REAL[0]), record(REAL[0]), other], CASES)
+        result = score([record(DECOYS[0], verdict="rejected"), record(REAL[0]), record(REAL[0]), other], CASES)
         self.assertEqual((result["decoys"], result["correct"], result["extra"]), ([], [1], ["other"]))
         with self.assertRaises(ValueError):
-            score([record(REAL[0], outcome="bug")], CASES)
+            score([record(REAL[0], verdict="bug")], CASES)
 
 
 class App(unittest.TestCase):
