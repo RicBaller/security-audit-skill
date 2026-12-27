@@ -1,0 +1,776 @@
+{
+  "$comment": "Contract of workflows.json, the output of the workflow round (WORKFLOW-ROUND.md). validate-findings.cjs --workflows checks it, with the rules that this keyword subset cannot state.",
+  "type": "array",
+  "items": {
+    "oneOf": [
+      {
+        "type": "object",
+        "description": "Proven behavior; nothing states whether it is intended.",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "const": "decision_needed"
+          },
+          "fingerprint": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^workflow:[A-Za-z0-9][A-Za-z0-9._:/@+-]*$",
+            "description": "A stable source-derived identifier with the workflow: prefix that does not change between audits."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "subsystem": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "trace": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "entrypoint",
+                    "propagation",
+                    "sink"
+                  ]
+                },
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "scope": {
+                  "type": "string",
+                  "minLength": 1,
+                  "visibleContent": true
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "visibleContent": true
+                }
+              },
+              "required": [
+                "kind",
+                "file",
+                "line",
+                "scope",
+                "description"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "visibleContent": true
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "description"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "security_relevant": {
+            "type": "boolean"
+          },
+          "security_note": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "starter": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "hook",
+                  "schedule",
+                  "inbound",
+                  "identity",
+                  "transition",
+                  "undo",
+                  "database",
+                  "fallback",
+                  "deploy",
+                  "setting",
+                  "action"
+                ]
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "kind",
+              "file",
+              "line"
+            ],
+            "additionalProperties": false
+          },
+          "side_effects": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "visibleContent": true
+            }
+          },
+          "reversal": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "disruption": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "announcement_search": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "visibleContent": true
+            }
+          },
+          "impact": {
+            "type": "object",
+            "properties": {
+              "score": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "visibleContent": true
+              }
+            },
+            "required": [
+              "score",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "owner_answer": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true,
+            "description": "The answer of the owner in an earlier audit: bedoeld (intended) or onbedoeld (not intended), and an explanation."
+          }
+        },
+        "required": [
+          "verdict",
+          "fingerprint",
+          "title",
+          "description",
+          "subsystem",
+          "trace",
+          "evidence",
+          "security_relevant",
+          "starter",
+          "side_effects",
+          "reversal",
+          "disruption",
+          "announcement_search",
+          "impact",
+          "question"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "description": "Proven behavior that the source or the owner says is not intended.",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "const": "contradicts_intent"
+          },
+          "fingerprint": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^workflow:[A-Za-z0-9][A-Za-z0-9._:/@+-]*$",
+            "description": "A stable source-derived identifier with the workflow: prefix that does not change between audits."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "subsystem": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "trace": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "entrypoint",
+                    "propagation",
+                    "sink"
+                  ]
+                },
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "scope": {
+                  "type": "string",
+                  "minLength": 1,
+                  "visibleContent": true
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "visibleContent": true
+                }
+              },
+              "required": [
+                "kind",
+                "file",
+                "line",
+                "scope",
+                "description"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "visibleContent": true
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "description"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "security_relevant": {
+            "type": "boolean"
+          },
+          "security_note": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "starter": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "hook",
+                  "schedule",
+                  "inbound",
+                  "identity",
+                  "transition",
+                  "undo",
+                  "database",
+                  "fallback",
+                  "deploy",
+                  "setting",
+                  "action"
+                ]
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "kind",
+              "file",
+              "line"
+            ],
+            "additionalProperties": false
+          },
+          "side_effects": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "visibleContent": true
+            }
+          },
+          "reversal": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "disruption": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "announcement_search": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "visibleContent": true
+            }
+          },
+          "impact": {
+            "type": "object",
+            "properties": {
+              "score": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "visibleContent": true
+              }
+            },
+            "required": [
+              "score",
+              "reason"
+            ],
+            "additionalProperties": false
+          },
+          "stated_intent": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1
+              },
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "visibleContent": true
+              }
+            },
+            "required": [
+              "file",
+              "line",
+              "description"
+            ],
+            "additionalProperties": false
+          },
+          "owner_answer": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true,
+            "description": "The answer of the owner in an earlier audit: bedoeld (intended) or onbedoeld (not intended), and an explanation."
+          },
+          "bug": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^bug:[A-Za-z0-9][A-Za-z0-9._:/@+-]*$",
+            "description": "The fingerprint of the bug record that confirms it and holds the fix."
+          }
+        },
+        "required": [
+          "verdict",
+          "fingerprint",
+          "title",
+          "description",
+          "subsystem",
+          "trace",
+          "evidence",
+          "security_relevant",
+          "starter",
+          "side_effects",
+          "reversal",
+          "disruption",
+          "announcement_search",
+          "impact"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "description": "A fact outside the repository decides whether the behavior happens.",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "const": "needs_validation"
+          },
+          "fingerprint": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^workflow:[A-Za-z0-9][A-Za-z0-9._:/@+-]*$",
+            "description": "A stable source-derived identifier with the workflow: prefix that does not change between audits."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "subsystem": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "trace": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "entrypoint",
+                    "propagation",
+                    "sink"
+                  ]
+                },
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "scope": {
+                  "type": "string",
+                  "minLength": 1,
+                  "visibleContent": true
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "visibleContent": true
+                }
+              },
+              "required": [
+                "kind",
+                "file",
+                "line",
+                "scope",
+                "description"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "visibleContent": true
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "description"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "security_relevant": {
+            "type": "boolean"
+          },
+          "security_note": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "blockers": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "visibleContent": true
+            }
+          },
+          "validation_plan": {
+            "type": "object",
+            "properties": {
+              "local": {
+                "type": "string",
+                "minLength": 1,
+                "visibleContent": true
+              },
+              "deployment": {
+                "type": "string",
+                "minLength": 1,
+                "visibleContent": true
+              }
+            },
+            "additionalProperties": false
+          },
+          "owner_answer": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true,
+            "description": "The answer of the owner in an earlier audit: bedoeld (intended) or onbedoeld (not intended), and an explanation."
+          }
+        },
+        "required": [
+          "verdict",
+          "fingerprint",
+          "title",
+          "description",
+          "subsystem",
+          "trace",
+          "evidence",
+          "security_relevant",
+          "blockers",
+          "validation_plan"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "description": "The behavior is announced, cannot be noticed, or does not happen.",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "const": "rejected"
+          },
+          "fingerprint": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^workflow:[A-Za-z0-9][A-Za-z0-9._:/@+-]*$",
+            "description": "A stable source-derived identifier with the workflow: prefix that does not change between audits."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "subsystem": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "trace": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "entrypoint",
+                    "propagation",
+                    "sink"
+                  ]
+                },
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "scope": {
+                  "type": "string",
+                  "minLength": 1,
+                  "visibleContent": true
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "visibleContent": true
+                }
+              },
+              "required": [
+                "kind",
+                "file",
+                "line",
+                "scope",
+                "description"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "evidence": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "visibleContent": true
+                }
+              },
+              "required": [
+                "file",
+                "line",
+                "description"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "security_relevant": {
+            "type": "boolean"
+          },
+          "security_note": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "visibleContent": true
+          }
+        },
+        "required": [
+          "verdict",
+          "fingerprint",
+          "title",
+          "description",
+          "subsystem",
+          "trace",
+          "evidence",
+          "security_relevant",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  }
+}
