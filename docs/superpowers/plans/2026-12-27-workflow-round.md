@@ -41,11 +41,11 @@
 - Produces: `score(records: list, cases: list) -> dict` met `correct`, `found`, `decoys`, `wrong_outcome`, `extra`, `passed`.
 - Produces: `python3 bench/workflows/score.py <reply.json>...`; exit 0 = elke meting haalt de grens, 1 = niet, 2 = foute invoer.
 
-- [ ] **Step 1:** Schrijf `test_score.py`: een antwoord met alle 8 gevallen slaagt; 6 goed slaagt en 5 niet; 1 lokval slaagt en 2 niet; een verkeerde uitkomst telt als `found`, niet als `correct`; geval 6 zonder `security_relevant` is niet `correct`; een `rejected` lokval telt niet; twee records voor één geval tellen één keer. Controleer ook dat elk bestand uit `expected.json` bestaat en dat de app geen verklappende woorden bevat.
-- [ ] **Step 2:** `python3 bench/workflows/test_score.py` → faalt, `score` bestaat niet.
-- [ ] **Step 3:** Bouw de app (13 gevallen uit het ontwerp), de sleutel en het telscript. Een record hoort bij een geval als de trace een `starter`-bestand én een `effect`-bestand van dat geval bevat.
-- [ ] **Step 4:** Tests slagen; `php -l` op elk PHP-bestand als PHP er is.
-- [ ] **Step 5:** Commit `test(bench): add implicit workflow cases to measure the workflow round`.
+- [x] **Step 1:** Schrijf `test_score.py`: een antwoord met alle 8 gevallen slaagt; 6 goed slaagt en 5 niet; 1 lokval slaagt en 2 niet; een verkeerde uitkomst telt als `found`, niet als `correct`; geval 6 zonder `security_relevant` is niet `correct`; een `rejected` lokval telt niet; twee records voor één geval tellen één keer. Controleer ook dat elk bestand uit `expected.json` bestaat en dat de app geen verklappende woorden bevat.
+- [x] **Step 2:** `python3 bench/workflows/test_score.py` → faalt, `score` bestaat niet.
+- [x] **Step 3:** Bouw de app (13 gevallen uit het ontwerp), de sleutel en het telscript. Een record hoort bij een geval als de trace een `starter`-bestand én een `effect`-bestand van dat geval bevat.
+- [x] **Step 4:** Tests slagen; `php -l` op elk PHP-bestand als PHP er is.
+- [x] **Step 5:** Commit `test(bench): add implicit workflow cases to measure the workflow round`.
 
 ### Task 2: Nulmeting (akkoord nodig, 3 agents)
 

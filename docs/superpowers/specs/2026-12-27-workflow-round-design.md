@@ -135,7 +135,7 @@ Ongeveer één agent per 60 bestanden, plus maximaal 9 onderzoekers en 5 control
 
 ## Testset
 
-Een kleine, verzonnen reserveringsapp met ongeveer 20 bestanden in `bench/workflows/app/`, deels PHP en deels TypeScript. De antwoordsleutel staat in `bench/workflows/expected.json`, buiten de map die de agents mogen lezen. Bestandsnamen en commentaar verklappen niets.
+Een kleine, verzonnen reserveringsapp met 40 kleine bestanden in `bench/workflows/app/`, deels PHP en deels TypeScript. De antwoordsleutel staat in `bench/workflows/expected.json`, buiten de map die de agents mogen lezen. Bestandsnamen en commentaar verklappen niets.
 
 **Moet worden gevonden (8)**
 
