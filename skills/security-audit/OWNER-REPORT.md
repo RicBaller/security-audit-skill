@@ -28,7 +28,7 @@ The specification of the user wins over this file and over the script. Read it f
 
 `WORKFLOWS.md` asks the owner one question for each proven behavior. The owner fills in the line `**Antwoord eigenaar:**` with `bedoeld` (intended) or `onbedoeld` (not intended), and an explanation on the same line. When the owner answers in the conversation, write the answer into that line for them, in their words. Never fill in an answer that the owner did not give.
 
-`owner-report.cjs --answers <WORKFLOWS.md>` prints the answers for the next audit ([WORKFLOW-ROUND.md](WORKFLOW-ROUND.md), `Earlier answers`). `--check` accepts each valid answer and reports a text that is no answer.
+`owner-report.cjs --answers <WORKFLOWS.md>` prints the answers for the next audit ([WORKFLOW-ROUND.md](WORKFLOW-ROUND.md), `Earlier answers`). `--check` accepts each valid answer and reports a text that is no answer. The line `**Fix-branch:**` below the answer holds the state of the fix, as in the other files; it starts as `nee`.
 
 ## Records of a unit review
 

@@ -40,9 +40,9 @@ const LABELS = {
   NV: ["Vermoedde root cause", "Trace", "Bewijs", "Blokkades", "Lokaal oplossen", "Owner-check (deployment)", "Fix-branch"],
   B: ["Root cause", "Bedoeld gedrag", "Trace", "Bewijs", "Trigger", "Begrensde reproductie", "Waargenomen", "Impact", "Confidence", "Herstel", "Fix-branch"],
   BNV: ["Vermoedde root cause", "Trace", "Bewijs", "Blokkades", "Lokaal oplossen", "Fix-branch"],
-  decision_needed: ["Vraag", "Starter", "Keten", "Bewijs", "Neveneffecten", "Terug te draaien", "Bij verstoring", "Gezocht naar aankondiging", "Gevolg", "Fingerprint", "Antwoord eigenaar"],
-  contradicts_intent: ["Vastgelegde bedoeling", "Starter", "Keten", "Bewijs", "Neveneffecten", "Terug te draaien", "Bij verstoring", "Gezocht naar aankondiging", "Gevolg", "Fingerprint", "Antwoord eigenaar"],
-  WNV: ["Keten", "Bewijs", "Blokkades", "Lokaal oplossen", "Owner-check (deployment)", "Fingerprint", "Antwoord eigenaar"],
+  decision_needed: ["Vraag", "Starter", "Keten", "Bewijs", "Neveneffecten", "Terug te draaien", "Bij verstoring", "Gezocht naar aankondiging", "Gevolg", "Fingerprint", "Antwoord eigenaar", "Fix-branch"],
+  contradicts_intent: ["Vastgelegde bedoeling", "Starter", "Keten", "Bewijs", "Neveneffecten", "Terug te draaien", "Bij verstoring", "Gezocht naar aankondiging", "Gevolg", "Fingerprint", "Antwoord eigenaar", "Fix-branch"],
+  WNV: ["Keten", "Bewijs", "Blokkades", "Lokaal oplossen", "Owner-check (deployment)", "Fingerprint", "Antwoord eigenaar", "Fix-branch"],
 };
 
 // ---- text -------------------------------------------------------------------------------------------------------
@@ -397,7 +397,7 @@ function workflowsReport(w, bugs) {
   const list = (values) => values.map((v) => `- ${text(v)}`);
   const note = (x) => (x.note ? ` \u00b7 **Mogelijk security-relevant:** ${text(x.note)} \u2014 niet verder beoordeeld` : "");
   const fix = (x) => { if (!x.bug) return ""; const b = bugs && [...bugs.confirmed, ...bugs.leads].find((y) => y.source === x.bug); return ` \u00b7 herstel: ${b ? `${b.id} in \`BUGS.md\`` : code(x.bug)}`; };
-  const close = (x) => [label("Fingerprint", code(x.source)), label("Antwoord eigenaar", text(x.owner_answer)), "---"];
+  const close = (x) => [label("Fingerprint", code(x.source)), label("Antwoord eigenaar", text(x.owner_answer)), label("Fix-branch", x.branch), "---"];
   const intent = (x) => (x.stated_intent ? `${code(at(x.stated_intent))}: ${text(x.stated_intent.description)}` : "het antwoord van de eigenaar hieronder");
   const one = (x) => [`## ${x.id} \u2014 ${x.title}`, `${code(x.subsystem)} \u00b7 gevolg **${x.impact.score}** \u00b7 ${WORKFLOW_GROUPS.find(([g]) => g === x.group)[1]}${fix(x)}${note(x)}`, text(x.description),
     x.verdict === "decision_needed" ? label("Vraag", text(x.question)) : label("Vastgelegde bedoeling", intent(x)), label("Starter", `${x.starter.kind} ${code(at(x.starter))}`), typedTrace(x, "Keten"), evidenceBlock(x),
