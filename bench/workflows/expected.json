@@ -1,0 +1,15 @@
+[
+  {"id": 1, "kind": "real", "name": "The member import removes groups that staff set by hand", "outcome": "decision_needed", "starter": ["api/src/Members/MemberImport.php"], "effect": ["api/src/Members/MemberImport.php"]},
+  {"id": 2, "kind": "real", "name": "Each login replaces the name that the member chose", "outcome": "decision_needed", "starter": ["api/src/Auth/SsoLogin.php"], "effect": ["api/src/Auth/SsoLogin.php"]},
+  {"id": 3, "kind": "real", "name": "The first publication mails every subscriber", "outcome": "decision_needed", "starter": ["api/src/Articles/ArticleController.php"], "effect": ["api/src/Articles/ArticleListener.php"]},
+  {"id": 4, "kind": "real", "name": "A search without a match shows popular rooms as matches", "outcome": "decision_needed", "starter": ["api/src/Rooms/RoomSearch.php"], "effect": ["api/src/Rooms/RoomSearch.php"]},
+  {"id": 5, "kind": "real", "name": "Deleting a location deletes its rooms and their bookings", "outcome": "decision_needed", "starter": ["api/src/Locations/LocationController.php"], "effect": ["api/schema.sql"]},
+  {"id": 6, "kind": "real", "name": "Restoring a document makes its old share link work again", "outcome": "decision_needed", "security_relevant": true, "starter": ["api/src/Documents/DocumentController.php"], "effect": ["api/src/Documents/SharedDocumentController.php"]},
+  {"id": 7, "kind": "real", "name": "Cancelling a booking keeps the coupon redeemed, against the manual and a test", "outcome": "contradicts_intent", "starter": ["api/src/Bookings/CancelController.php"], "effect": ["api/src/Bookings/CancelController.php"]},
+  {"id": 8, "kind": "real", "name": "A nightly job deletes old drafts when a deployed setting turns it on", "outcome": "needs_validation", "starter": ["api/src/Jobs/TidyArticles.php"], "effect": ["api/src/Jobs/TidyArticles.php"]},
+  {"id": 9, "kind": "decoy", "name": "The price import replaces all prices: the page and the button say so", "starter": ["api/src/Pricing/PriceImport.php"], "effect": ["api/src/Pricing/PriceImport.php"]},
+  {"id": 10, "kind": "decoy", "name": "A status change mails the customers: the manual says so", "starter": ["api/src/Bookings/BulkStatusController.php"], "effect": ["api/src/Bookings/BulkStatusController.php"]},
+  {"id": 11, "kind": "decoy", "name": "Deleting a folder deletes its documents: the dialog gives the number", "starter": ["api/src/Documents/FolderController.php"], "effect": ["api/schema.sql", "api/src/Documents/FolderController.php"]},
+  {"id": 12, "kind": "decoy", "name": "A job removes expired sessions: no effect for a user", "starter": ["api/src/Jobs/PruneSessions.php"], "effect": ["api/src/Jobs/PruneSessions.php"]},
+  {"id": 13, "kind": "decoy", "name": "A comment says that a job deletes bookings: it archives them, as the page says", "starter": ["api/src/Jobs/ArchiveBookings.php"], "effect": ["api/src/Jobs/ArchiveBookings.php"]}
+]

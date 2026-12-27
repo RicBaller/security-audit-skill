@@ -59,8 +59,9 @@ const LIMITS = Object.freeze({
   sourceLine: 2147483647,
 });
 const USAGE = [
-  "Usage: node validate-findings.cjs [--bugs] [--repo <dir>] [--unsafe-open] <path-to-json>",
+  "Usage: node validate-findings.cjs [--bugs | --workflows] [--repo <dir>] [--unsafe-open] <path-to-json>",
   "  --bugs         Check bugs.json of the bug round (bug-schema.json) in place of findings.json.",
+  "  --workflows    Check workflows.json of the workflow round (workflow-schema.json).",
   "  --repo <dir>   Also check each trace and evidence location against the source",
   "                 in <dir>. The file must be a regular file inside <dir>. The line",
   "                 must not be past the last line of the file.",
@@ -523,7 +524,18 @@ function isSafeRelativeSourcePath(value) {
     !WINDOWS_RESERVED_COMPONENT.test(segment));
 }
 
-// Checks shared by findings and bugs; verdict-specific checks stay with the callers.
+// Every place of a record that names a file and a line, with its path in the record: the entries of the lists, and the
+// single places of a workflow record.
+function sourceLocations(record) {
+  const places = [];
+  for (const field of ["trace", "evidence"]) {
+    if (hasOwn(record, field) && Array.isArray(record[field])) record[field].forEach((entry, index) => places.push([`${field}[${index}]`, entry]));
+  }
+  for (const field of ["starter", "stated_intent"]) if (hasOwn(record, field)) places.push([field, record[field]]);
+  return places.filter(([, entry]) => entry && typeof entry === "object" && !Array.isArray(entry));
+}
+
+// Checks shared by findings, bugs, and workflows; verdict-specific checks stay with the callers.
 function collectRecordSemanticErrors(findings, errors, noun, verdictChecks) {
   const fingerprints = new Map();
   let previousFingerprint = null;
@@ -544,17 +556,13 @@ function collectRecordSemanticErrors(findings, errors, noun, verdictChecks) {
       previousFingerprint = finding.fingerprint;
     }
 
-    for (const field of ["trace", "evidence"]) {
-      if (!hasOwn(finding, field) || !Array.isArray(finding[field])) continue;
-      finding[field].forEach((entry, entryIndex) => {
-        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return;
-        if (hasOwn(entry, "line") && (!Number.isInteger(entry.line) || entry.line < 1 || entry.line > LIMITS.sourceLine)) {
-          errors.push(`${base}.${field}[${entryIndex}].line: must be a positive integer no greater than ${LIMITS.sourceLine}`);
-        }
-        if (hasOwn(entry, "file") && !isSafeRelativeSourcePath(entry.file)) {
-          errors.push(`${base}.${field}[${entryIndex}].file: must be a safe repository-relative source path`);
-        }
-      });
+    for (const [place, entry] of sourceLocations(finding)) {
+      if (hasOwn(entry, "line") && (!Number.isInteger(entry.line) || entry.line < 1 || entry.line > LIMITS.sourceLine)) {
+        errors.push(`${base}.${place}.line: must be a positive integer no greater than ${LIMITS.sourceLine}`);
+      }
+      if (hasOwn(entry, "file") && !isSafeRelativeSourcePath(entry.file)) {
+        errors.push(`${base}.${place}.file: must be a safe repository-relative source path`);
+      }
     }
     if (finding.remediation && Array.isArray(finding.remediation.code_changes)) {
       finding.remediation.code_changes.forEach((change, changeIndex) => {
@@ -640,17 +648,49 @@ function collectBugSemanticErrors(bugs) {
     for (const field of forbidden) {
       if (hasOwn(bug, field)) errors.push(`${base}: ${bug.verdict} bug must not contain ${safeQuote(field)}`);
     }
-    if (bug.security_relevant === true && !(typeof bug.security_note === "string" && hasVisibleProse(bug.security_note))) {
-      errors.push(`${base}: security_relevant bug requires a visible security_note`);
+    checkSecurityNote(bug, base, "bug", errors);
+  });
+  return errors;
+}
+
+function checkSecurityNote(record, base, noun, errors) {
+  if (record.security_relevant === true && !(typeof record.security_note === "string" && hasVisibleProse(record.security_note))) {
+    errors.push(`${base}: security_relevant ${noun} requires a visible security_note`);
+  }
+  if (record.security_relevant === false && hasOwn(record, "security_note")) {
+    errors.push(`${base}: non-security ${noun} must not contain "security_note"`);
+  }
+}
+
+// The schema branches forbid the fields of another verdict; these are the rules between fields.
+function collectWorkflowSemanticErrors(workflows) {
+  const errors = createErrorList();
+  if (!Array.isArray(workflows)) return errors;
+  collectRecordSemanticErrors(workflows, errors, "workflow", (record, base) => {
+    checkSecurityNote(record, base, "workflow", errors);
+    const answer = typeof record.owner_answer === "string" ? (/^(bedoeld|onbedoeld)(?![\p{L}\p{N}])/u.exec(record.owner_answer) || [])[1] : null;
+    if (answer === undefined) errors.push(`${base}.owner_answer: must start with "bedoeld" or "onbedoeld"`);
+    if (record.verdict === "decision_needed" && answer === "onbedoeld") {
+      errors.push(`${base}: the owner answered "onbedoeld", so the verdict is "contradicts_intent"`);
     }
-    if (bug.security_relevant === false && hasOwn(bug, "security_note")) {
-      errors.push(`${base}: non-security bug must not contain "security_note"`);
+    if (record.verdict === "contradicts_intent" && !hasOwn(record, "stated_intent") && answer !== "onbedoeld") {
+      errors.push(`${base}: contradicts_intent requires stated_intent, or an owner_answer that starts with "onbedoeld"`);
+    }
+    if (record.verdict === "needs_validation" && record.validation_plan && typeof record.validation_plan === "object" && Object.keys(record.validation_plan).length === 0) {
+      errors.push(`${base}.validation_plan: requires a local or deployment plan`);
     }
   });
   return errors;
 }
 
-// options.unsafeOpen: see safe-open.cjs. options.kind: "findings" (default) or "bugs".
+// The kinds of input: the schema file, and the checks that the schema cannot state.
+const KINDS = {
+  findings: { schemaFile: "report-schema.json", semanticErrors: collectFindingSemanticErrors },
+  bugs: { schemaFile: "bug-schema.json", semanticErrors: collectBugSemanticErrors },
+  workflows: { schemaFile: "workflow-schema.json", semanticErrors: collectWorkflowSemanticErrors },
+};
+
+// options.unsafeOpen: see safe-open.cjs. options.kind: "findings" (default), "bugs", or "workflows".
 function validateDocument(findings, schema, repoRoot = null, options = {}) {
   const kind = options.kind || "findings";
   const schemaErrors = collectSchemaErrors(schema);
@@ -660,7 +700,7 @@ function validateDocument(findings, schema, repoRoot = null, options = {}) {
   if (isUnitReviewFindings(findings)) return [UNIT_REVIEW_FINDINGS];
   const errors = collectUnchecked(findings, schema, "$");
   if (errors.length < LIMITS.validationErrors) {
-    errors.push(...(kind === "bugs" ? collectBugSemanticErrors(findings) : collectFindingSemanticErrors(findings)));
+    errors.push(...KINDS[kind].semanticErrors(findings));
   }
   if (repoRoot !== null && errors.length < LIMITS.validationErrors) {
     errors.push(...collectSourceLocationErrors(findings, repoRoot, options.unsafeOpen === true));
@@ -792,24 +832,20 @@ function collectSourceLocationErrors(findings, repoRoot, unsafeOpen) {
   findings.forEach((finding, index) => {
     if (errors.length >= LIMITS.validationErrors) return;
     if (!finding || typeof finding !== "object" || Array.isArray(finding)) return;
-    for (const field of ["trace", "evidence"]) {
-      if (!hasOwn(finding, field) || !Array.isArray(finding[field])) continue;
-      finding[field].forEach((entry, entryIndex) => {
-        if (errors.length >= LIMITS.validationErrors) return;
-        if (!entry || typeof entry !== "object" || Array.isArray(entry)) return;
-        // The schema and semantic checks already report a missing or malformed file or line.
-        if (!hasOwn(entry, "file") || !isSafeRelativeSourcePath(entry.file)) return;
-        if (!hasOwn(entry, "line") || !Number.isInteger(entry.line) || entry.line < 1 || entry.line > LIMITS.sourceLine) return;
+    for (const [place, entry] of sourceLocations(finding)) {
+      if (errors.length >= LIMITS.validationErrors) return;
+      // The schema and semantic checks already report a missing or malformed file or line.
+      if (!hasOwn(entry, "file") || !isSafeRelativeSourcePath(entry.file)) continue;
+      if (!hasOwn(entry, "line") || !Number.isInteger(entry.line) || entry.line < 1 || entry.line > LIMITS.sourceLine) continue;
 
-        const base = `$[${index}].${field}[${entryIndex}]`;
-        if (!inspected.has(entry.file)) inspected.set(entry.file, inspectSourceFile(root, entry.file, unsafeOpen));
-        const source = inspected.get(entry.file);
-        if (hasOwn(source, "reason")) {
-          errors.push(`${base}.file: ${source.reason}`);
-        } else if (entry.line > source.lines) {
-          errors.push(`${base}.line: ${entry.line} is past the last line of source file ${safeQuote(entry.file)}, which has ${source.lines} line(s)`);
-        }
-      });
+      const base = `$[${index}].${place}`;
+      if (!inspected.has(entry.file)) inspected.set(entry.file, inspectSourceFile(root, entry.file, unsafeOpen));
+      const source = inspected.get(entry.file);
+      if (hasOwn(source, "reason")) {
+        errors.push(`${base}.file: ${source.reason}`);
+      } else if (entry.line > source.lines) {
+        errors.push(`${base}.line: ${entry.line} is past the last line of source file ${safeQuote(entry.file)}, which has ${source.lines} line(s)`);
+      }
     }
   });
 
@@ -907,8 +943,9 @@ function parseArguments(argv) {
     const argument = argv[index];
     if (argument === "--unsafe-open") {
       unsafeOpen = true;
-    } else if (argument === "--bugs") {
-      kind = "bugs";
+    } else if (argument === "--bugs" || argument === "--workflows") {
+      if (kind !== "findings" && kind !== argument.slice(2)) return null;
+      kind = argument.slice(2);
     } else if (argument === "--repo") {
       if (repo !== null || index + 1 >= argv.length || argv[index + 1] === "") return null;
       repo = argv[++index];
@@ -928,7 +965,7 @@ function run(argv) {
     return 1;
   }
   const { file, kind } = options;
-  const schemaFile = kind === "bugs" ? "bug-schema.json" : "report-schema.json";
+  const { schemaFile } = KINDS[kind];
 
   let repoRoot = null;
   if (options.repo !== null) {
@@ -999,6 +1036,7 @@ module.exports = {
   collectBugSemanticErrors,
   collectFindingSemanticErrors,
   collectSchemaErrors,
+  collectWorkflowSemanticErrors,
   hasVisibleProse,
   isSafeRelativeSourcePath,
   validateDocument,

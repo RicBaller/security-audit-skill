@@ -34,7 +34,9 @@ All skill files live in `skills/security-audit/` (the folder layout is required 
 | `validate-coverage-ledger.cjs` | Validator of `coverage-ledger.json` | Six-phase audit |
 | `BUG-ROUND.md` | **Own.** Optional functional bug round, after either full audit | Only when the user asks for it |
 | `FUNCTIONAL-BUGS.md`, `bug-schema.json` | **Own.** Bug classes for the bug hunters; contract of `bugs.json` | Bug round |
-| `OWNER-REPORT.md`, `owner-report.cjs` | **Own.** Writes and checks `REPORT.md`, `FINDINGS-DETAIL.md`, `NEEDS-VALIDATION.md`, `BUGS.md` in the owner's Dutch format, from `final.json` or the six-phase `findings.json` | Last step, when the user has a report format |
+| `WORKFLOW-ROUND.md`, `workflow-schema.json` | **Own.** Optional workflow round (implicit workflows), after either full audit and before the bug round; contract of `workflows.json`. Not measured yet | Only when the user asks for it |
+| `bench/workflows/` (root) | **Own.** Test app, answer key, and scorer for the workflow round. Never show this directory to the agents that are measured | Development |
+| `OWNER-REPORT.md`, `owner-report.cjs` | **Own.** Writes and checks `REPORT.md`, `FINDINGS-DETAIL.md`, `NEEDS-VALIDATION.md`, `BUGS.md`, `WORKFLOWS.md` in the owner's Dutch format, from `final.json` or the six-phase `findings.json` | Last step, when the user has a report format |
 | `safe-open.cjs`, `safe-git.cjs`, `target-files.cjs` | Shared helpers of the scripts | - |
 | `*.test.cjs`, `delegate/omp-source.test.py` | Tests (§6) | Development |
 
@@ -49,7 +51,7 @@ Local-only, untracked: `.remember/` (agent memory plugin state; not part of the 
   - **Six-phase audit**: only for reproduction in a sandbox, a coverage ledger, or independent verification of each record. The rest of this section describes it.
 - **Diff review mode**: one change, one agent, a gate script.
 - **Threat model draft**: writes one `THREAT-MODEL.md`.
-- Optional after either full audit: the bug round, then the owner report.
+- Optional after either full audit, in this order: the workflow round, the bug round, the owner report.
 
 ### Roles (agent-neutral terminology)
 - **Parent**: coordinator; *sole writer* of shared run files.
@@ -180,16 +182,29 @@ Optional, bug round only. Top-level array sorted lexicographically by `fingerpri
 
 Impact scale is `low|medium|high` (no likelihood, no `overall_severity`).
 
+### 4.7 `workflows.json` (`workflow-schema.json`, `additionalProperties: false` everywhere)
+Optional, workflow round only. Top-level array sorted by `fingerprint`, unique, pattern `^workflow:…`. Always: `verdict`, `fingerprint`, `title`, `description`, `subsystem`, `trace`, `evidence`, `security_relevant` (+ `security_note` iff true).
+
+| Verdict | Extra fields |
+|---|---|
+| `decision_needed` | `starter {kind, file, line}`, `side_effects`, `reversal`, `disruption`, `announcement_search`, `impact {score, reason}`, `question`; optional `owner_answer`, only `bedoeld…` |
+| `contradicts_intent` | the same without `question`, plus `stated_intent {file, line, description}` or an `owner_answer` that starts with `onbedoeld`; optional `bug` (a `bug:` fingerprint) |
+| `needs_validation` | `blockers`, `validation_plan` (`local` and/or `deployment`); optional `owner_answer` |
+| `rejected` | `reason` |
+
+State: `workflow-round.json` (`enabled`, `depth` `standard|deep`, `status`, `incomplete_reason`, `subsystems`, `unhunted`, `not_selected` `[{name, at}]`). The limit of 25 chains holds for `standard`; `deep` has none.
+
 ## 5. Validators
 
 Usage (exit 0 = `PASS: N … valid` on stdout; exit 1 = `ERROR:` lines + `FAIL: N validation error(s)` on stderr):
 ```sh
 node skills/security-audit/validate-findings.cjs [--repo <checkout>] <output-dir>/findings.json
 node skills/security-audit/validate-findings.cjs --bugs [--repo <checkout>] <output-dir>/bugs.json
+node skills/security-audit/validate-findings.cjs --workflows [--repo <checkout>] <output-dir>/workflows.json
 node skills/security-audit/validate-coverage-ledger.cjs <output-dir>/coverage-ledger.json [--repo <checkout>] [--findings <findings.json>] [--parent <agent-id>]
 node skills/security-audit/owner-report.cjs --out <audit dir> --check   # the owner report files agree; exit 2 on bad input
 ```
-The validators check six-phase files and `bugs.json`. The `findings.json` of a unit review is an object that `unit-review/merge-units.cjs` checks itself.
+The validators check six-phase files, `bugs.json`, and `workflows.json`. The `findings.json` of a unit review is an object that `unit-review/merge-units.cjs` checks itself.
 
 Shared input hardening (both): open with `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` (through `safe-open.cjs`; `--unsafe-open` allows a weaker check), reject symlinks/FIFOs/non-regular files, 5 MiB cap enforced on stat and while reading, strict UTF-8 (`TextDecoder` fatal), textual preflight before `JSON.parse`, generic messages for syntax errors, diagnostic strings escaped and clipped to 256 chars, error output capped at 100. Safe repo-relative path = non-empty, valid scalars, no surrounding whitespace, no control/format/separator/default-ignorable chars, no `\` or `:`, not absolute/`~`/drive-letter, no empty/`.`/`..` segment, no segment ending in space or dot, no Windows reserved names (`con`, `prn`, `aux`, `nul`, `clock$`, `conin$`, `conout$`, `com1-9`/`¹²³`, `lpt1-9`/`¹²³`, with or without extension).
 
@@ -220,6 +235,7 @@ node --test skills/security-audit/*.test.cjs
 python3 -B skills/security-audit/delegate/omp-source.test.py
 node --test skills/security-audit/diff-review/*.test.cjs skills/security-audit/unit-review/*.test.cjs
 node --test skills/security-audit/deps/*.test.cjs skills/security-audit/delegate/*.test.cjs
+python3 -B bench/workflows/test_score.py
 )
 ```
 Built-in `node:test` + `node:assert/strict`; CLI tests use `spawnSync` with 5 s (15 s hostile) timeouts and temp dirs under `os.tmpdir()`. Symlink/FIFO tests skip on Windows; CLI tests skip if `O_NOFOLLOW`/`O_NONBLOCK` are unavailable. Fixtures are built inline (`confirmed()`, `producerShapedFindings()`, `unit()` helpers). The parity test `keeps shared helpers aligned with the coverage-ledger validator` asserts both validators share identical `VISIBLE_CONTENT`, `PATH_FORBIDDEN_CHARACTER`, `WINDOWS_RESERVED_COMPONENT`, `UNSAFE_DIAGNOSTIC_CHARACTER`, the shared `LIMITS` keys (`inputBytes`, `nestingDepth`, `validationErrors`) and the same path verdicts on a corpus. `attack-classes.test.cjs` checks the `Signals:` lines, the byte caps, and that no text of `prompt-parts.md` is copied into another file. `owner-report.test.cjs` builds its input with the real `final-report.cjs`, so a change of the `final.json` contract in a merge shows there.
@@ -262,7 +278,8 @@ Nothing below is enforced by tests unless stated. Grep before you finish.
 13. **`FUNCTIONAL-BUGS.md` is never referenced from `ATTACK-CLASSES.md`** and is not a companion (no selection trigger); only `BUG-ROUND.md` loads it.
 14. **Bug-round reason strings and `bug_round` fields**: the reason strings `bug_validation_budget_exhausted` and `security_run_incomplete` appear in `BUG-ROUND.md` (and §3 here); the `bug_round` fields appear in `SKILL.md`, `BUG-ROUND.md`, `VALIDATION-AND-REPORTING.md`, and `owner-report.cjs`; keep spelling identical.
 15. **Owner report**: `owner-report.cjs` (`LABELS`, the renderers, and `check`) ↔ the report format specification of the user (outside this repository) ↔ `build()` in `unit-review/final-report.cjs` ↔ `report-schema.json` and `bug-schema.json` ↔ `OWNER-REPORT.md`. The labels and the `Fix-branch` lines are also edited by other tools of the owner: do not rename them.
-16. **Shared prompt text**: change it in `prompt-parts.md` only.
+16. **Workflows contract**: `workflow-schema.json` ↔ `collectWorkflowSemanticErrors` ↔ the record block, the starter kinds, and the field list in `WORKFLOW-ROUND.md` ↔ `fromWorkflows`, `workflowsReport`, `ownerAnswers`, and `LABELS` in `owner-report.cjs` ↔ `verdict` in `bench/workflows/score.py`. The words `bedoeld` and `onbedoeld` and the label `Antwoord eigenaar` are read back from files of earlier audits: do not rename them.
+17. **Shared prompt text**: change it in `prompt-parts.md` only.
 
 ## 9. House style (from commit `c1239b9`)
 
@@ -273,6 +290,6 @@ Nothing below is enforced by tests unless stated. Grep before you finish.
 
 ## 10. History
 
-`4de1ac8` initial → `75be8dd` files moved into `skills/security-audit/` for `npx skills` → `71e1549` trace ordering validation → `f5c2df0` memory-safety companion → `b6b3f15` AI/LLM, web-protocol/auth, client-side companions → `c1239b9` house style → `158eb44` (PR #12) workflow, findings contract and validators reworked end to end (coverage ledger + its validator and tests, profiles, budget, promotion procedure, plus the six companions supply-chain, cloud, protocols, resource-exhaustion, data-isolation, desktop/mobile/IPC) → `c1c8a8c` guidance vs. full audit modes → bug round: `bug-schema.json` + `validate-findings.cjs --bugs`, `FUNCTIONAL-BUGS.md`, `BUG-ROUND.md`, wiring in `SKILL.md` and `VALIDATION-AND-REPORTING.md` (`BUGS.md`), tests 65 → 75 (`470dd9f`..`c47775f`). → `317357e` merge of upstream `ff8913c` (88 commits: unit review as the default audit, diff review, threat model, dependency check, `advise.cjs`, CI), with the own additions kept → bug round after a unit review, owner report.
+`4de1ac8` initial → `75be8dd` files moved into `skills/security-audit/` for `npx skills` → `71e1549` trace ordering validation → `f5c2df0` memory-safety companion → `b6b3f15` AI/LLM, web-protocol/auth, client-side companions → `c1239b9` house style → `158eb44` (PR #12) workflow, findings contract and validators reworked end to end (coverage ledger + its validator and tests, profiles, budget, promotion procedure, plus the six companions supply-chain, cloud, protocols, resource-exhaustion, data-isolation, desktop/mobile/IPC) → `c1c8a8c` guidance vs. full audit modes → bug round: `bug-schema.json` + `validate-findings.cjs --bugs`, `FUNCTIONAL-BUGS.md`, `BUG-ROUND.md`, wiring in `SKILL.md` and `VALIDATION-AND-REPORTING.md` (`BUGS.md`), tests 65 → 75 (`470dd9f`..`c47775f`). → `317357e` merge of upstream `ff8913c` (88 commits: unit review as the default audit, diff review, threat model, dependency check, `advise.cjs`, CI), with the own additions kept → bug round after a unit review, owner report → workflow round with its test set (design in `docs/superpowers/specs/2026-12-27-workflow-round-design.md`).
 
-Merging upstream: `git remote` for upstream is not configured by default; merge with a merge commit, keep the files marked **Own** in §2, keep `--bugs` in `validate-findings.cjs`, and run all tests of §6.
+Merging upstream: `git remote` for upstream is not configured by default; merge with a merge commit, keep the files marked **Own** in §2, keep `--bugs` and `--workflows` in `validate-findings.cjs`, and run all tests of §6.

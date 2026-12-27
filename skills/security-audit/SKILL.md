@@ -27,6 +27,7 @@ Each workflow finds a different kind of defect. Choose from what the user asks a
 | + chain step | the primitives and the confirmed findings, when the second checks found 2 or more primitives | an attack in which one weakness gives what another needs | chains through code that no finding names | 1 agent, or none |
 | + history lens and stated invariants | the commits that fixed a security defect (up to 15); the security properties that the documents state (up to 30, in the prompts of round 1) | the root cause of a past fix in another place, an incomplete fix; a path where a stated property does not hold | defects with no past fix and no stated property; nothing without git history or such documents | up to 3 agents; the invariants add no agent |
 | + bug round ([BUG-ROUND.md](BUG-ROUND.md)) | one subsystem; only when the user asks for it | functional bugs: behavior that contradicts what the source states as intended | security defects | one agent per subsystem, then one per candidate (not measured) |
+| + workflow round ([WORKFLOW-ROUND.md](WORKFLOW-ROUND.md)) | one chain of automatic behavior; only when the user asks for it | implicit workflows: effects that the interface and the documentation do not tell, with one question for the owner | security defects; behavior that is announced | one agent per subsystem, then at most 14 with the limit of 25 chains; no limit for a deep round (not measured) |
 | Six-phase audit (this file) | the attack classes of a coverage ledger, with critics and independent verifiers | broad coverage by attack class, with reproduction in a sandbox when the code can run | little, at high cost; without execution every result stays `needs_validation` | about 2.3 agents per unit: 120-150 agents, 6-9 h |
 
 Decide in this order:
@@ -40,8 +41,8 @@ Decide in this order:
 7. Add the entry-point pass when the code has many routes or RPC methods, the variant search when a second check confirmed a finding of severity medium or above (after the other passes: the `Quick start` of [UNIT-REVIEW.md](UNIT-REVIEW.md) gives the order), and the history lens when `advise.cjs` lists it. Add the chain step when the second checks found 2 or more primitives (the merge prints it).
 8. Add the dependency check when the repository has lockfiles. It is the one step that sends data out (public package names and versions): ask the user first. Add the dependency-parser step when `advise.cjs` lists it.
 9. Use the six-phase audit when the owners need reproduced findings, a coverage ledger, or the six-phase files, and then with a scope: the parts with high findings or open items of the unit review. When the code cannot run offline, tell the user before you start it that it can confirm nothing by reproduction. When no sandbox for target code exists (`Universal execution safety`), tell the user before planning that no finding can reach `confirmed`, and offer the unit review instead.
-10. Add the bug round only when the user asks for functional bugs. It runs after either full audit and never changes its findings.
-11. When the user has a report format specification (`REPORT.md`, `FINDINGS-DETAIL.md`, `NEEDS-VALIDATION.md`, `BUGS.md`), write those files as the last step of either full audit: [OWNER-REPORT.md](OWNER-REPORT.md).
+10. Add the bug round only when the user asks for functional bugs. It runs after either full audit and never changes its findings. Add the workflow round only when the user asks for implicit or unexpected automatic behavior; when both are on, the workflow round runs first.
+11. When the user has a report format specification (`REPORT.md`, `FINDINGS-DETAIL.md`, `NEEDS-VALIDATION.md`, `BUGS.md`, `WORKFLOWS.md`), write those files as the last step of either full audit: [OWNER-REPORT.md](OWNER-REPORT.md).
 
 Before you report, check that you did not stop early: a merge or a pass that prints `next:` names a step that is due. Run it, or tell the user why you did not. When a script of the skill has a defect, follow `When a script has a defect` in [UNIT-REVIEW.md](UNIT-REVIEW.md): record it as a gap, and do not edit its input or output.
 
@@ -115,6 +116,7 @@ The parent creates and is the only writer of shared run files:
 - `FINDINGS-DETAIL.md`
 - `NEEDS-VALIDATION.md`
 - `bugs.json` and `BUGS.md`, when the bug round is on
+- `workflow-round.json`, `workflows.json`, and `WORKFLOWS.md`, when the workflow round is on
 
 Each hunter or verifier receives a unique root under `<output-dir>/agents/<agent-id>/`, with separate `scratch/` and `artifacts/` directories. Canonical agent IDs match `^[a-z0-9][a-z0-9_-]{0,63}$` and must not equal a Windows device name such as `con`, `prn`, `aux`, `nul`, `com1` through `com9`, or `lpt1` through `lpt9`. Lowercase IDs prevent case-fold collisions. The agent and every target-controlled process may write only to `scratch/`; retained `artifacts/` is parent-owned, is never exposed to the sandbox, and is writable only by trusted parent-side promotion code. Agents may not change shared files, target source, retained artifacts, or another agent's directory. Do not use `/tmp` or the host home directory as a writable fallback.
 
@@ -281,6 +283,8 @@ In a six-phase audit, follow all six phases in order:
 6. **Target-neutral report** — derive `REPORT.md`, `FINDINGS-DETAIL.md`, and `NEEDS-VALIDATION.md` from the final records, with no live-probe instructions. When the bug round ran, also derive `BUGS.md` from `bugs.json`.
 
 **Optional bug round** — only when `bug_round.enabled`; see [BUG-ROUND.md](BUG-ROUND.md). It runs after step 5 and before step 6, and does not renumber the phases.
+
+**Optional workflow round** — only when `$OUT/workflow-round.json` has `enabled: true`; see [WORKFLOW-ROUND.md](WORKFLOW-ROUND.md). It runs after step 5 and before the bug round. Its agents are not counted in `budget` and never draw on the security reserves. Terminal state (a) below then also requires `validate-findings.cjs --workflows` to pass, unless the round is `skipped`.
 
 Do not end the run before one of exactly two terminal states: (a) all Phase 6 artifacts are written and both validators pass, or (b) `run_status: "incomplete"` is recorded with its exact reason and the gap is disclosed in the report. When `bug_round.enabled`, terminal state (a) also requires `validate-findings.cjs --bugs` to pass on `bugs.json` unless `bug_round.status` is `skipped`; an `incomplete` or `skipped` reason is disclosed in the report; an incomplete or skipped bug round does not by itself make `run_status` incomplete. Never stop mid-phase.
 

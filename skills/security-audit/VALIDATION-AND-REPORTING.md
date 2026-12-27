@@ -129,7 +129,7 @@ Write:
 4. Each confirmed finding: repository source location, lower-trust principal, target-native bounded reproduction, conditions, actual result, impact, priority rationale, and smallest source fix.
 5. A separate `NEEDS VALIDATION` table, grouped by the fact that decides it: leads that one owner check settles are one group, with the check first and the leads under it. Give each lead's title, repository trace, exact blocker, bounded local next step, and safe owner-observed deployment check. Do not assign severity or call it a confirmed vulnerability. `NEEDS-VALIDATION.md` keeps the full detail; `REPORT.md` gives one line for each lead.
 6. Hardening notes and positive source patterns: at most 30 lines in `REPORT.md`, ranked by the boundary that they touch; the rest stay in the ledger bookkeeping.
-7. Coverage summary from the ledger: covered, candidate, blocked, and deferred counts, plus important exclusions and the final critic result. Add one bug-round line: whether the bug round was on or off; if on, its `status` (with `incomplete_reason` when set), counts per impact, the number of `security_relevant` bugs (confirmed and `needs_validation` together), every unhunted subsystem with its reason, the bug-round agents spent versus `bug_round.budget`, reported separately from the security spend, and a pointer to `BUGS.md`.
+7. Coverage summary from the ledger: covered, candidate, blocked, and deferred counts, plus important exclusions and the final critic result. Add one bug-round line: whether the bug round was on or off; if on, its `status` (with `incomplete_reason` when set), counts per impact, the number of `security_relevant` bugs (confirmed and `needs_validation` together), every unhunted subsystem with its reason, the bug-round agents spent versus `bug_round.budget`, reported separately from the security spend, and a pointer to `BUGS.md`. When the workflow round was on, add one line for it: `status` (with `incomplete_reason` when set), `depth`, the count for each verdict, every unhunted subsystem, and a pointer to `WORKFLOWS.md`.
 
 Do not describe rejected records as findings. Mention their fingerprints only when they explain a prior disagreement or coverage decision.
 
@@ -159,6 +159,10 @@ Write only when `bug_round.enabled`, from `bugs.json` and `bug_round`. It is a s
 - Rejected bugs only as a count.
 
 If the round was `skipped`, write a short `BUGS.md` that states the reason and lists no bugs. Bug records never change `findings.json`, verdicts, or severities.
+
+#### `WORKFLOWS.md`
+
+Write only when the workflow round was on ([WORKFLOW-ROUND.md](WORKFLOW-ROUND.md)), from `workflows.json` and `workflow-round.json`. `owner-report.cjs` writes it. It asks the owner one question for each proven behavior, and names the chains and subsystems that were not investigated. Workflow records never change `findings.json`, `bugs.json`, verdicts, or severities.
 
 HTTP is one possible native interface, not the default. A library finding may use a function call, a parser a fixture, a CLI a command, a desktop app an IPC or file action, and infrastructure a locally rendered policy. Do not require an endpoint, external account, or live environment that the target does not have.
 

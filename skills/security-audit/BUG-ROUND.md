@@ -31,6 +31,7 @@ Tell the user the number of agents and wait for approval, as for each pass of th
 
 - **Subsystems.** Take the subsystems from `architecture.md` and record them in `bug_round.subsystems`. In a `quick` run, use one assignment that covers every in-scope subsystem. In a scoped run, use only in-scope subsystems.
 - **Seed leads per subsystem.** From `findings.json`, take `rejected` records that failed only because no trust boundary or security result existed, and from ledger bookkeeping take hunter `hardening` notes that describe a functional defect. Give each lead, limited to its source fingerprint or note, title, and one-sentence claim, to the hunter of the matching subsystem. Hunters also hunt from scratch; a lead is a starting point, not a candidate.
+- **Records of the workflow round.** When that round was on ([WORKFLOW-ROUND.md](WORKFLOW-ROUND.md)), it ran first. Each `contradicts_intent` record of `workflows.json` is a seed lead: its fingerprint, title, and stated intention. When a verifier confirms the bug, the parent writes the bug fingerprint into `bug` of that workflow record and validates `workflows.json` again.
 - **Prior runs are not used.** This round does not read prior `bugs.json` files or carry prior records. B/BNV report numbering is defined by the report format.
 
 ## Budget

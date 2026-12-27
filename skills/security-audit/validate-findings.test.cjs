@@ -783,7 +783,7 @@ test("CLI rejects an argument list that is not one input path", () => {
     ]) {
       const result = runValidator(args);
       assert.equal(result.status, 1, `${JSON.stringify(args)}: ${cliOutput(result)}`);
-      assert.match(result.stderr, /^Usage: node validate-findings\.cjs \[--bugs\] \[--repo <dir>\] \[--unsafe-open\] <path-to-json>\n[^]*--unsafe-open {2}Read a symlink input/, JSON.stringify(args));
+      assert.match(result.stderr, /^Usage: node validate-findings\.cjs \[--bugs \| --workflows\] \[--repo <dir>\] \[--unsafe-open\] <path-to-json>\n[^]*--unsafe-open {2}Read a symlink input/, JSON.stringify(args));
       assert.equal(result.stdout, "", JSON.stringify(args));
     }
   });
@@ -1360,5 +1360,57 @@ test("CLI names bugs JSON in --bugs parse errors", () => {
 test("CLI prints usage for --bugs without a path", () => {
   const result = spawnSync(process.execPath, [validatorPath, "--bugs"], { encoding: "utf8", timeout: CLI_TIMEOUT_MS });
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /Usage: node validate-findings\.cjs \[--bugs\] \[--repo <dir>\] \[--unsafe-open\] <path-to-json>/);
+  assert.match(result.stderr, /Usage: node validate-findings\.cjs \[--bugs \| --workflows\] \[--repo <dir>\] \[--unsafe-open\] <path-to-json>/);
+});
+
+const workflowSchema = require("./workflow-schema.json");
+const workflowErrors = (value) => validateDocument(value, workflowSchema, null, { kind: "workflows" });
+const workflowBase = (verdict, slug) => ({
+  verdict, fingerprint: `workflow:members:${slug}`, title: "An import removes groups", description: "D", subsystem: "members", security_relevant: false,
+  trace: [{ kind: "sink", file: "src/a.php", line: 2, scope: "import", description: "deletes" }], evidence: [{ file: "src/a.php", line: 2, description: "delete" }],
+});
+const provenFields = () => ({ starter: { kind: "inbound", file: "src/a.php", line: 1 }, side_effects: ["groups are gone"], reversal: "none", disruption: "none found", announcement_search: ["import page: silent"], impact: { score: "high", reason: "data loss" } });
+const decision = (extra) => ({ ...workflowBase("decision_needed", "a"), ...provenFields(), question: "Is it intended that groups are removed?", ...extra });
+const contradiction = (extra) => ({ ...workflowBase("contradicts_intent", "b"), ...provenFields(), stated_intent: { file: "docs/m.md", line: 3, description: "groups stay" }, ...extra });
+const without = (record, field) => { const copy = { ...record }; delete copy[field]; return copy; };
+
+test("workflow records: an empty list and each complete branch are valid", () => {
+  assert.deepEqual(collectSchemaErrors(workflowSchema), []);
+  const unproven = { ...workflowBase("needs_validation", "c"), blockers: ["the deployed setting"], validation_plan: { deployment: "read the setting" } };
+  assert.deepEqual(workflowErrors([]), []);
+  assert.deepEqual(workflowErrors([decision(), contradiction(), unproven, { ...workflowBase("rejected", "d"), reason: "the page says it" }]), []);
+  assert.deepEqual(workflowErrors([contradiction({ bug: "bug:members:groups" })]), []);
+  assert.match(workflowErrors([{ ...unproven, validation_plan: {} }]).join("\n"), /requires a local or deployment plan/);
+});
+test("workflow records: each verdict has its own fields", () => {
+  assert.ok(workflowErrors([without(decision(), "question")]).length > 0);
+  assert.ok(workflowErrors([contradiction({ question: "Is it intended?" })]).length > 0);
+  assert.ok(workflowErrors([decision({ stated_intent: contradiction().stated_intent })]).length > 0);
+  assert.match(workflowErrors([decision({ security_relevant: true })]).join("\n"), /requires a visible security_note/);
+});
+test("workflow records: the answer of the owner fits the verdict", () => {
+  assert.deepEqual(workflowErrors([decision({ owner_answer: "bedoeld: see the manual" })]), []);
+  assert.deepEqual(workflowErrors([contradiction({ owner_answer: "bedoeld" })]), []);
+  assert.deepEqual(workflowErrors([without(contradiction({ owner_answer: "onbedoeld" }), "stated_intent")]), []);
+  assert.match(workflowErrors([decision({ owner_answer: "onbedoeld" })]).join("\n"), /the verdict is "contradicts_intent"/);
+  assert.match(workflowErrors([decision({ owner_answer: "yes" })]).join("\n"), /must start with "bedoeld" or "onbedoeld"/);
+  assert.match(workflowErrors([without(contradiction(), "stated_intent")]).join("\n"), /requires stated_intent/);
+  assert.match(workflowErrors([without(contradiction({ owner_answer: "bedoeld" }), "stated_intent")]).join("\n"), /requires stated_intent/);
+});
+test("workflow records: order, duplicates, prefix, and every place", () => {
+  assert.match(workflowErrors([contradiction(), decision()]).join("\n"), /workflows must be sorted/);
+  assert.match(workflowErrors([decision(), decision()]).join("\n"), /duplicate of/);
+  assert.ok(workflowErrors([decision({ fingerprint: "bug:a" })]).length > 0);
+  assert.match(workflowErrors([decision({ starter: { kind: "undo", file: "../x", line: 1 } })]).join("\n"), /\.starter\.file: must be a safe/);
+  assert.match(workflowErrors([contradiction({ stated_intent: { file: "/etc/x", line: 1, description: "d" } })]).join("\n"), /\.stated_intent\.file: must be a safe/);
+});
+test("CLI: --workflows checks workflows.json, also its places in the source, and excludes --bugs", () => {
+  const ok = runCli(JSON.stringify([decision()]), { args: ["--workflows"] });
+  assert.equal(ok.status, 0, cliOutput(ok));
+  assert.match(ok.stdout, /^PASS: 1 workflows valid/);
+  assert.equal(runCli(JSON.stringify([decision()]), { args: ["--bugs"] }).status, 1);
+  assert.equal(runCli(JSON.stringify([decision()])).status, 1);
+  assert.match(runCli("[]", { args: ["--workflows", "--bugs"] }).stderr, /^Usage:/);
+  const located = runCli(JSON.stringify([decision()]), { args: ["--workflows", "--repo", __dirname] });
+  assert.match(located.stderr, /\$\[0\]\.starter\.file:/);
 });

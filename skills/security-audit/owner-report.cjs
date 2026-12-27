@@ -2,23 +2,26 @@
 "use strict";
 
 /**
- * The owner report of a full audit: REPORT.md, FINDINGS-DETAIL.md, and NEEDS-VALIDATION.md, and BUGS.md when the bug
- * round was on, with Dutch headings and labels (OWNER-REPORT.md). It runs no agent and invents nothing: a field that
+ * The owner report of a full audit: REPORT.md, FINDINGS-DETAIL.md, and NEEDS-VALIDATION.md, BUGS.md when the bug
+ * round was on, and WORKFLOWS.md when the workflow round was on, with Dutch headings and labels (OWNER-REPORT.md). It runs no agent and invents nothing: a field that
  * the audit does not hold is written as an em dash.
  *
  * Usage:
  *   node owner-report.cjs --out <audit dir> [--project <name>] [--run <id>] [--date <YYYY-MM-DD>]
  *   node owner-report.cjs --out <audit dir> --check
+ *   node owner-report.cjs --answers <WORKFLOWS.md of an earlier audit>
  *
  *   --out <dir>       the audit directory. It holds final.json (unit review) or findings.json (six-phase audit), and
- *                     bugs.json with bug-round.json or run-metadata.json when the bug round was on.
+ *                     bugs.json with bug-round.json or run-metadata.json when the bug round was on, and workflows.json
+ *                     with workflow-round.json when the workflow round was on.
  *   --project <name>  the name in the title of REPORT.md (default: `repo` of run-metadata.json, else the name of the
  *                     directory above the audit directory)
  *   --run <id>        the run in the column Bron (default: `run_id` of run-metadata.json, else the directory name)
  *   --date <date>     the date in the source-only sentence (default: today)
  *   --check           write nothing: check that the files agree with each other and with the data of the audit
+ *   --answers <file>  write nothing: print the answers of the owner in that file as JSON, by fingerprint
  *
- * It refuses to replace a report file that exists: owners write the state of each fix into these files.
+ * It refuses to replace a report file that exists: owners write the state of each fix, and their answers, into these files.
  * Exit status: 0 done, or the check passed. 1 the check found a difference. 2 bad arguments or input.
  */
 
@@ -30,11 +33,16 @@ const NONE = "\u2014";
 const SEVERITIES = ["critical", "high", "medium", "low", "informational"];
 const IMPACTS = ["high", "medium", "low"];
 const CONDITIONS = { network_routing: "network_position", environmental_dependency: "deployment", timing_dependency: "attacker_capability" };
+// The groups of WORKFLOWS.md in their order, with the heading and the text in the header line of a record.
+const WORKFLOW_GROUPS = [["decision_needed", "Besluit nodig"], ["contradicts_intent", "Spreekt de bedoeling tegen"], ["answered", "Eerder bevestigd als bedoeld"]];
 const LABELS = {
   F: ["Root cause", "Bedoeld gedrag", "Trace", "Bewijs", "Voorwaarden", "Aanvaller / slachtoffer", "Input", "Begrensde reproductie", "Waargenomen", "Severity", "Confidence", "Herstel", "Fix-branch"],
   NV: ["Vermoedde root cause", "Trace", "Bewijs", "Blokkades", "Lokaal oplossen", "Owner-check (deployment)", "Fix-branch"],
   B: ["Root cause", "Bedoeld gedrag", "Trace", "Bewijs", "Trigger", "Begrensde reproductie", "Waargenomen", "Impact", "Confidence", "Herstel", "Fix-branch"],
   BNV: ["Vermoedde root cause", "Trace", "Bewijs", "Blokkades", "Lokaal oplossen", "Fix-branch"],
+  decision_needed: ["Vraag", "Starter", "Keten", "Bewijs", "Neveneffecten", "Terug te draaien", "Bij verstoring", "Gezocht naar aankondiging", "Gevolg", "Fingerprint", "Antwoord eigenaar"],
+  contradicts_intent: ["Vastgelegde bedoeling", "Starter", "Keten", "Bewijs", "Neveneffecten", "Terug te draaien", "Bij verstoring", "Gezocht naar aankondiging", "Gevolg", "Fingerprint", "Antwoord eigenaar"],
+  WNV: ["Keten", "Bewijs", "Blokkades", "Lokaal oplossen", "Owner-check (deployment)", "Fingerprint", "Antwoord eigenaar"],
 };
 
 // ---- text -------------------------------------------------------------------------------------------------------
@@ -63,6 +71,12 @@ function fence(content, language = "") {
 const slug = (value) => gate.cleanText(value, 200).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "record";
 const LANGUAGES = { php: "php", js: "js", cjs: "js", mjs: "js", jsx: "jsx", ts: "ts", tsx: "tsx", kt: "kotlin", kts: "kotlin", java: "java", py: "python", rb: "ruby", go: "go", rs: "rust", sh: "bash", yml: "yaml", yaml: "yaml", json: "json", sql: "sql", ss: "html", html: "html", css: "css", tf: "hcl" };
 const languageOf = (file) => LANGUAGES[path.extname(String(file)).slice(1).toLowerCase()] || "text";
+/** "bedoeld", "onbedoeld", null for no answer, or undefined for another text. */
+function answerOf(value) {
+  const clean = gate.cleanText(value || "", 2000).replace(/^[`*_\s]+/, "");
+  if (!clean || clean === NONE || clean === "-") return null;
+  return (/^(bedoeld|onbedoeld)(?![\p{L}\p{N}])/iu.exec(clean) || [])[1]?.toLowerCase();
+}
 const at = (x) => `${x.file}:${x.line}`;
 
 // ---- records ----------------------------------------------------------------------------------------------------
@@ -172,6 +186,14 @@ function fromBugs(bugs, date) {
   return { confirmed, leads, rejected: bugs.filter((b) => b.verdict === "rejected").length };
 }
 
+/** The records of the workflow round. A record that the owner called intended before keeps its answer and comes last. */
+function fromWorkflows(workflows) {
+  const all = workflows.filter((w) => w.verdict !== "rejected").map((w) => ({ ...w, source: w.fingerprint, note: w.security_relevant ? w.security_note : null, trace: traceOf(w.trace), evidence: evidenceOf(w.evidence),
+    group: w.verdict === "needs_validation" ? "needs_validation" : answerOf(w.owner_answer) === "bedoeld" ? "answered" : w.verdict }));
+  const order = (a, b) => WORKFLOW_GROUPS.findIndex(([g]) => g === a.group) - WORKFLOW_GROUPS.findIndex(([g]) => g === b.group) || Number(!a.note) - Number(!b.note) || IMPACTS.indexOf(a.impact.score) - IMPACTS.indexOf(b.impact.score);
+  return { proven: number(all.filter((w) => w.group !== "needs_validation").sort(order), "W"), leads: number(all.filter((w) => w.group === "needs_validation"), "WNV"), rejected: workflows.length - all.length };
+}
+
 // ---- reading ----------------------------------------------------------------------------------------------------
 
 function readJson(file) {
@@ -214,9 +236,16 @@ function load(opts) {
     bugData.leads = number(bugData.leads, "BNV");
     bugData.round = round || {};
   }
+  const flowRound = readJson(file("workflow-round.json"));
+  const workflows = readJson(file("workflows.json"));
+  let flows = null;
+  if ((flowRound && flowRound.enabled) || workflows) {
+    if (!workflows && !(flowRound && flowRound.status === "skipped")) throw new Error("the workflow round is on, but there is no workflows.json");
+    flows = { ...fromWorkflows(workflows ? validated("workflows.json", workflows, "workflow-schema.json", "workflows") : []), round: flowRound || {} };
+  }
   const ledger = final ? null : readJson(file("coverage-ledger.json"));
   const base = path.resolve(opts.out);
-  return { ...data, bugs: bugData, final, meta, ledger, date: opts.date,
+  return { ...data, bugs: bugData, flows, final, meta, ledger, date: opts.date,
     run: gate.cleanText(opts.run || meta.run_id || path.basename(base), 100), project: gate.cleanText(opts.project || meta.repo || path.basename(path.dirname(base)), 200) };
 }
 
@@ -225,7 +254,7 @@ function load(opts) {
 const label = (name, value) => `**${name}:** ${value}`;
 const block = (name, lines) => `**${name}:**\n${lines.join("\n")}`;
 const ref = (value) => (value ? code(value) : NONE);
-const typedTrace = (r) => block("Trace", r.trace.map((t, i) => `${i + 1}. \`${t.kind}\` ${ref(t.ref)}${t.scope ? ` (${text(t.scope)})` : ""}: ${text(t.text)}`));
+const typedTrace = (r, name = "Trace") => block(name, r.trace.map((t, i) => `${i + 1}. \`${t.kind}\` ${ref(t.ref)}${t.scope ? ` (${text(t.scope)})` : ""}: ${text(t.text)}`));
 const plainTrace = (r) => block("Trace", r.trace.map((t, i) => `${i + 1}. ${ref(t.ref)}${t.scope ? ` (${text(t.scope)})` : ""}: ${text(t.text)}`));
 const evidenceBlock = (r) => block("Bewijs", r.evidence.map((e) => `- ${ref(e.ref)}: ${text(e.text)}`));
 const stepsBlock = (r) => block("Begrensde reproductie", (r.steps.length ? r.steps : [null]).map((s, i) => `${i + 1}. ${text(s)}`));
@@ -277,7 +306,14 @@ function bugCounts(b) {
   return `${b.confirmed.length} bevestigd (${IMPACTS.map((s) => `${count(b.confirmed, (x) => x.impact.score, s)} ${s}`).join(", ")}), ${relevant} mogelijk security-relevant, ${b.leads.length} niet bevestigd, ${b.rejected} verworpen`;
 }
 const unhunted = (b) => ((b.round.unhunted || []).length ? b.round.unhunted.map((u) => `${code(u.subsystem)} (${text(u.reason)})`).join(", ") : "geen gemeld");
-const bugStatus = (b) => `${b.round.status || NONE}${b.round.incomplete_reason ? ` (${code(b.round.incomplete_reason)})` : ""}`;
+const roundStatus = (b) => `${b.round.status || NONE}${b.round.incomplete_reason ? ` (${code(b.round.incomplete_reason)})` : ""}`;
+
+function flowCounts(w) {
+  const n = (g) => count(w.proven, (x) => x.group, g);
+  return `${n("decision_needed")} besluit nodig, ${n("contradicts_intent")} in strijd met de bedoeling, ${n("answered")} eerder bevestigd als bedoeld, ${w.leads.length} niet bevestigd, ${w.rejected} verworpen`;
+}
+const flowDepth = (w) => (w.round.depth === "deep" ? "diep, zonder limiet" : w.round.depth === "standard" ? "standaard, maximaal 25 ketens" : NONE);
+const notSelected = (w) => { const list = w.round.not_selected || []; return list.length ? `${list.length}: ${list.map((x) => `${text(x.name)} (${ref(x.at)})`).join(", ")}` : "geen"; };
 
 function report(d) {
   const { final, meta } = d;
@@ -329,7 +365,8 @@ function report(d) {
     final ? `- Niet uitgevoerde stappen: ${notRun ? text(notRun) : "geen gemeld"}.` : `- Critic-rondes: ${NONE}`,
     `- Records: ${d.findings.length} bevestigd, ${d.leads.length} needs validation, 0 al gefixt in HEAD, ${d.rejected.length} verworpen.`,
     ...(d.rejected.length ? d.rejected.map((r) => `- Verworpen: ${code(r.source)}: ${text(r.reason)}`) : ["- Verworpen: geen."]),
-    d.bugs ? `- Bug-ronde: aan; status ${bugStatus(d.bugs)}; ${bugCounts(d.bugs)}; niet gehunt: ${unhunted(d.bugs)} \u2014 zie \`BUGS.md\`.` : "- Bug-ronde: uit."].join("\n"));
+    d.bugs ? `- Bug-ronde: aan; status ${roundStatus(d.bugs)}; ${bugCounts(d.bugs)}; niet gehunt: ${unhunted(d.bugs)} \u2014 zie \`BUGS.md\`.` : "- Bug-ronde: uit.",
+    ...(d.flows ? [`- Workflow-ronde: aan; status ${roundStatus(d.flows)}; ${flowDepth(d.flows)}; ${flowCounts(d.flows)}; niet onderzochte deelsystemen: ${unhunted(d.flows)} \u2014 zie \`WORKFLOWS.md\`.`] : [])].join("\n"));
   return `${out.join("\n\n")}\n`;
 }
 
@@ -339,7 +376,7 @@ function bugsReport(b, date) {
   const one = (x) => [`## ${x.id} \u2014 ${x.title}`, `${code(x.subsystem)} \u00b7 impact **${x.impact.score}** \u00b7 confidence ${x.confidence}${note(x)}`, text(x.description),
     label("Root cause", text(x.root)), label("Bedoeld gedrag", text(x.intended)), typedTrace(x), evidenceBlock(x), `**Trigger:**\n${inputs(x).join("\n")}`, stepsBlock(x), label("Waargenomen", x.observed),
     label("Impact", `${x.impact.score}. ${sentence(x.impact.reason)}`), label("Confidence", `${x.confidence}. ${sentence(x.confidenceReason)}`), label("Herstel", text(x.fix)), ...changes(x), label("Fix-branch", x.branch), "---"].join("\n\n");
-  const lines = ["# Functionele bugs", `Status van de bug-ronde: ${bugStatus(b)}. Resultaat: ${bugCounts(b)}. Niet gehunte subsystemen: ${unhunted(b)}. Bugs zijn geen security-findings.`];
+  const lines = ["# Functionele bugs", `Status van de bug-ronde: ${roundStatus(b)}. Resultaat: ${bugCounts(b)}. Niet gehunte subsystemen: ${unhunted(b)}. Bugs zijn geen security-findings.`];
   const relevant = b.confirmed.filter((x) => x.note);
   if (relevant.length) lines.push("# Mogelijk security-relevant", ...relevant.map(one));
   for (const s of IMPACTS) {
@@ -354,8 +391,35 @@ function bugsReport(b, date) {
   return `${lines.join("\n\n")}\n`;
 }
 
+/** WORKFLOWS.md: one question for the owner per proven behavior. The answer line is read back by a later audit. */
+function workflowsReport(w, bugs) {
+  if (w.round.status === "skipped") return `# Impliciete workflows\n\nDe workflow-ronde is overgeslagen: ${w.round.incomplete_reason ? code(w.round.incomplete_reason) : NONE}.\n`;
+  const list = (values) => values.map((v) => `- ${text(v)}`);
+  const note = (x) => (x.note ? ` \u00b7 **Mogelijk security-relevant:** ${text(x.note)} \u2014 niet verder beoordeeld` : "");
+  const fix = (x) => { if (!x.bug) return ""; const b = bugs && [...bugs.confirmed, ...bugs.leads].find((y) => y.source === x.bug); return ` \u00b7 herstel: ${b ? `${b.id} in \`BUGS.md\`` : code(x.bug)}`; };
+  const close = (x) => [label("Fingerprint", code(x.source)), label("Antwoord eigenaar", text(x.owner_answer)), "---"];
+  const intent = (x) => (x.stated_intent ? `${code(at(x.stated_intent))}: ${text(x.stated_intent.description)}` : "het antwoord van de eigenaar hieronder");
+  const one = (x) => [`## ${x.id} \u2014 ${x.title}`, `${code(x.subsystem)} \u00b7 gevolg **${x.impact.score}** \u00b7 ${WORKFLOW_GROUPS.find(([g]) => g === x.group)[1]}${fix(x)}${note(x)}`, text(x.description),
+    x.verdict === "decision_needed" ? label("Vraag", text(x.question)) : label("Vastgelegde bedoeling", intent(x)), label("Starter", `${x.starter.kind} ${code(at(x.starter))}`), typedTrace(x, "Keten"), evidenceBlock(x),
+    block("Neveneffecten", list(x.side_effects)), label("Terug te draaien", text(x.reversal)), label("Bij verstoring", text(x.disruption)), block("Gezocht naar aankondiging", list(x.announcement_search)),
+    label("Gevolg", `${x.impact.score}. ${sentence(x.impact.reason)}`), ...close(x)].join("\n\n");
+  const lines = ["# Impliciete workflows",
+    `Gedrag dat automatisch volgt op een handeling en dat de gebruiker nergens leest. Status van de workflow-ronde: ${roundStatus(w)}; ${flowDepth(w)}. Resultaat: ${flowCounts(w)}. Niet onderzochte deelsystemen: ${unhunted(w)}. Niet onderzochte ketens: ${notSelected(w)}. Alles is afgeleid uit de broncode; er is niets uitgevoerd.`,
+    "Vul bij `Antwoord eigenaar` in: `bedoeld` of `onbedoeld`, met eventueel uitleg op dezelfde regel. Een volgende audit leest dat antwoord."];
+  for (const [group, heading] of WORKFLOW_GROUPS) {
+    const mine = w.proven.filter((x) => x.group === group);
+    if (mine.length) lines.push(`# ${heading}`, ...mine.map(one));
+  }
+  if (w.leads.length) {
+    lines.push("# Niet bevestigd", "Een feit buiten de repository bepaalt of dit gebeurt.");
+    for (const x of w.leads) lines.push(`## ${x.id} \u2014 ${x.title}`, `${code(x.subsystem)}${note(x)}`, text(x.description), typedTrace(x, "Keten"), evidenceBlock(x), block("Blokkades", list(x.blockers)),
+      label("Lokaal oplossen", text(x.validation_plan.local)), label("Owner-check (deployment)", text(x.validation_plan.deployment)), ...close(x));
+  }
+  return `${lines.join("\n\n")}\n`;
+}
+
 function render(d) {
-  return { "REPORT.md": report(d), "FINDINGS-DETAIL.md": detail(d), "NEEDS-VALIDATION.md": needsValidation(d), ...(d.bugs ? { "BUGS.md": bugsReport(d.bugs, d.date) } : {}) };
+  return { "REPORT.md": report(d), "FINDINGS-DETAIL.md": detail(d), "NEEDS-VALIDATION.md": needsValidation(d), ...(d.bugs ? { "BUGS.md": bugsReport(d.bugs, d.date) } : {}), ...(d.flows ? { "WORKFLOWS.md": workflowsReport(d.flows, d.bugs) } : {}) };
 }
 
 // ---- check ------------------------------------------------------------------------------------------------------
@@ -376,17 +440,30 @@ function records(content, mark) {
   let r = null;
   for (const line of proseLines(content)) {
     const head = new RegExp(`^${mark} ([A-Z]+\\d+) \u2014 (.*)$`).exec(line);
-    if (head) { r = { title: head[2], labels: [], branch: null, severity: null, entrypoints: 0, sinks: 0, duplicate: found.has(head[1]) }; found.set(head[1], r); continue; }
+    if (head) { r = { title: head[2], labels: [], branch: null, severity: null, fingerprint: null, answer: null, entrypoints: 0, sinks: 0, duplicate: found.has(head[1]) }; found.set(head[1], r); continue; }
     if (/^#{1,6} /.test(line)) { r = null; continue; }
     if (!r) continue;
     const l = /^(?:- )?\*\*([^*]+):\*\*(.*)$/.exec(line);
-    if (l) { r.labels.push(l[1]); if (l[1] === "Fix-branch") r.branch = l[2].trim(); }
-    const s = /\u00b7 (?:severity|impact) \*\*(\w+)\*\*/.exec(line);
+    if (l) { r.labels.push(l[1]); if (l[1] === "Fix-branch") r.branch = l[2].trim(); if (l[1] === "Fingerprint") r.fingerprint = l[2].trim().replace(/`/g, ""); if (l[1] === "Antwoord eigenaar") r.answer = l[2].trim(); }
+    const s = /\u00b7 (?:severity|impact|gevolg) \*\*(\w+)\*\*/.exec(line);
     if (s && !r.severity) r.severity = s[1];
     if (/^\d+\. `entrypoint` /.test(line)) r.entrypoints += 1;
     if (/^\d+\. `sink` /.test(line)) r.sinks += 1;
   }
   return found;
+}
+/** The answers in a WORKFLOWS.md: fingerprint -> { answer, note }. Throws for a text that is no answer: it must not count as "no answer". */
+function ownerAnswers(markdown) {
+  const answers = new Map();
+  for (const [id, r] of records(markdown, "##")) {
+    const answer = answerOf(r.answer);
+    if (answer === undefined) throw new Error(`${id}: the answer of the owner must start with "bedoeld" or "onbedoeld": ${JSON.stringify(gate.cleanText(r.answer, 200))}`);
+    if (answer === null) continue;
+    if (!r.fingerprint) throw new Error(`${id}: an answer without a fingerprint`);
+    if (answers.has(r.fingerprint)) throw new Error(`${id}: more than one record has the fingerprint ${r.fingerprint}`);
+    answers.set(r.fingerprint, { answer, note: gate.cleanText(r.answer, 2000).replace(/^[`*_\s]*(?:on)?bedoeld[`*_\s.,:;\u2014-]*/i, "") });
+  }
+  return answers;
 }
 const splitRow = (line) => line.replace(/^\| | \|$/g, "").split(/(?<!\\) ?\| ?/).map((x) => x.replace(/\\\|/g, "|"));
 const plain = (value) => String(value).replace(/\\\|/g, "|");
@@ -416,7 +493,7 @@ function check(files, d) {
   const complete = (id, r, kind) => {
     if (r.duplicate) errors.push(`${id}: more than one record has this id`);
     same(`${id}: labels`, r.labels.join(", "), LABELS[kind].join(", "));
-    if ((kind === "F" || kind === "B") && (r.entrypoints !== 1 || r.sinks !== 1)) errors.push(`${id}: the trace has ${r.entrypoints} entrypoints and ${r.sinks} sinks, not one of each`);
+    if (kind !== "NV" && kind !== "BNV" && (r.entrypoints !== 1 || r.sinks !== 1)) errors.push(`${id}: the trace has ${r.entrypoints} entrypoints and ${r.sinks} sinks, not one of each`);
   };
   for (const [id, r] of details) {
     complete(id, r, "F");
@@ -437,19 +514,40 @@ function check(files, d) {
     for (const x of [...d.bugs.confirmed, ...d.bugs.leads]) if (b.has(x.id)) same(`${x.id}: title`, b.get(x.id).title, x.title);
     if (d.bugs.round.status !== "skipped") for (const name of ["REPORT.md", "BUGS.md"]) if (files[name] && !files[name].includes(bugCounts(d.bugs))) errors.push(`${name} does not give the counts of bugs.json: ${bugCounts(d.bugs)}`);
   } else if (files["BUGS.md"]) errors.push("there is a BUGS.md, but the bug round was off");
+  if (d.flows) {
+    const all = [...d.flows.proven, ...d.flows.leads];
+    const w = files["WORKFLOWS.md"] ? records(files["WORKFLOWS.md"], "##") : new Map();
+    if (!files["WORKFLOWS.md"]) errors.push("the workflow round was on, but there is no WORKFLOWS.md");
+    ids("records of WORKFLOWS.md and workflows.json", w.keys(), all.map((x) => x.id));
+    for (const x of all) {
+      const r = w.get(x.id);
+      if (!r) continue;
+      complete(x.id, r, x.verdict === "needs_validation" ? "WNV" : x.verdict);
+      same(`${x.id}: title`, r.title, x.title);
+      same(`${x.id}: fingerprint`, r.fingerprint, x.source);
+      if (x.impact) same(`${x.id}: gevolg`, r.severity, x.impact.score);
+      // The owner fills in the answer after the report is written: each valid answer is right.
+      if (answerOf(r.answer) === undefined) errors.push(`${x.id}: the answer of the owner must start with "bedoeld" or "onbedoeld"`);
+    }
+    if (d.flows.round.status !== "skipped") for (const name of ["REPORT.md", "WORKFLOWS.md"]) if (files[name] && !files[name].includes(flowCounts(d.flows))) errors.push(`${name} does not give the counts of workflows.json: ${flowCounts(d.flows)}`);
+  } else if (files["WORKFLOWS.md"]) errors.push("there is a WORKFLOWS.md, but the workflow round was off");
   return errors;
 }
 
 // ---- command line -----------------------------------------------------------------------------------------------
 
 function parseArgs(argv) {
-  const opts = { out: null, project: null, run: null, date: null, check: false, help: false };
+  const opts = { out: null, project: null, run: null, date: null, answers: null, check: false, help: false };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--help" || argv[i] === "-h") return { ...opts, help: true };
     if (argv[i] === "--check") { opts.check = true; continue; }
-    const key = { "--out": "out", "--project": "project", "--run": "run", "--date": "date" }[argv[i]];
+    const key = { "--out": "out", "--project": "project", "--run": "run", "--date": "date", "--answers": "answers" }[argv[i]];
     if (!key || i + 1 >= argv.length) throw new Error(`unknown argument ${argv[i]}`);
     opts[key] = argv[i += 1];
+  }
+  if (opts.answers !== null) {
+    if (opts.out !== null || opts.check) throw new Error("--answers goes alone");
+    return opts;
   }
   if (!opts.out) throw new Error("--out is required");
   if (opts.date === null) opts.date = new Date().toISOString().slice(0, 10);
@@ -461,11 +559,15 @@ function main(argv) {
   try {
     const opts = parseArgs(argv);
     if (opts.help) { process.stdout.write(fs.readFileSync(__filename, "utf8").split("*/")[0].replace(/^[\s\S]*?\/\*\*/, "").replace(/^ \* ?/gm, "")); return 0; }
+    if (opts.answers !== null) {
+      process.stdout.write(`${JSON.stringify(Object.fromEntries(ownerAnswers(fs.readFileSync(opts.answers, "utf8"))), null, 2)}\n`);
+      return 0;
+    }
     const d = load(opts);
-    const names = ["REPORT.md", "FINDINGS-DETAIL.md", "NEEDS-VALIDATION.md", "BUGS.md"];
+    const names = ["REPORT.md", "FINDINGS-DETAIL.md", "NEEDS-VALIDATION.md", "BUGS.md", "WORKFLOWS.md"];
     if (opts.check) {
       const files = {};
-      for (const name of names) { const file = path.join(opts.out, name); if (fs.existsSync(file)) files[name] = fs.readFileSync(file, "utf8"); else if (name !== "BUGS.md") throw new Error(`${name} does not exist in ${opts.out}`); }
+      for (const name of names) { const file = path.join(opts.out, name); if (fs.existsSync(file)) files[name] = fs.readFileSync(file, "utf8"); else if (name !== "BUGS.md" && name !== "WORKFLOWS.md") throw new Error(`${name} does not exist in ${opts.out}`); }
       const errors = check(files, d);
       for (const e of errors) process.stderr.write(`ERROR: ${e}\n`);
       process.stderr.write(errors.length ? `owner-report: ${errors.length} differences\n` : "owner-report: the files agree\n");
@@ -473,13 +575,13 @@ function main(argv) {
     }
     const files = render(d);
     const exists = names.filter((name) => fs.existsSync(path.join(opts.out, name)));
-    if (exists.length) throw new Error(`${exists.join(", ")} exist in ${opts.out}: move them away first; owners write the state of each fix into them`);
+    if (exists.length) throw new Error(`${exists.join(", ")} exist in ${opts.out}: move them away first; owners write the state of each fix and their answers into them`);
     for (const [name, content] of Object.entries(files)) fs.writeFileSync(path.join(opts.out, name), content, { flag: "wx", mode: 0o600 });
-    process.stderr.write(`owner-report: ${Object.keys(files).join(", ")}: ${d.findings.length} F (${severityCounts(d)}), ${d.leads.length} NV, 0 X, ${d.rejected.length} rejected${d.bugs ? `; bugs: ${d.bugs.confirmed.length} B, ${d.bugs.leads.length} BNV, ${d.bugs.rejected} rejected` : ""}\n`);
+    process.stderr.write(`owner-report: ${Object.keys(files).join(", ")}: ${d.findings.length} F (${severityCounts(d)}), ${d.leads.length} NV, 0 X, ${d.rejected.length} rejected${d.bugs ? `; bugs: ${d.bugs.confirmed.length} B, ${d.bugs.leads.length} BNV, ${d.bugs.rejected} rejected` : ""}${d.flows ? `; workflows: ${d.flows.proven.length} W, ${d.flows.leads.length} WNV, ${d.flows.rejected} rejected` : ""}\n`);
     return 0;
   } catch (error) { process.stderr.write(`owner-report: ${error.message}\n`); return 2; }
 }
 
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
 
-module.exports = { check, load, parseArgs, render };
+module.exports = { check, load, ownerAnswers, parseArgs, render };
