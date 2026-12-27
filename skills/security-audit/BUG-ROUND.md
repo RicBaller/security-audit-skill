@@ -36,7 +36,7 @@ Every bug-hunter prompt contains these parts in this order:
 2. The assigned subsystem name and its repository-relative starting paths, plus the architecture facts needed to read them.
 3. The seed leads for this subsystem, or the statement that there are none.
 4. From `FUNCTIONAL-BUGS.md`, copied verbatim: `Core discipline (include in every bug-hunter prompt)`, every bold bug class with its paragraph, `Universal moves (apply across the above)`, and `Validation rules (apply before reporting ANY bug)`. Do not send block names alone.
-5. The promotion procedure block below, copied verbatim.
+5. The promotion procedure block of `SKILL.md`, copied verbatim, only when the hunter has the sandbox.
 6. The unique scratch/artifact paths, safe agent ID, predeclared promotion allowlist and byte limits, the Bug-hunter result block below, and the `confirmed` and `needs_validation` branches of `bug-schema.json` copied verbatim.
 
 #### Bug-hunter preamble — include in every bug-hunter prompt
@@ -72,44 +72,9 @@ up on several paths into one candidate. Return an empty candidate array when not
 survives the validation rules.
 ```
 
-#### Promotion procedure — copy this promotion procedure verbatim into every bug-hunter prompt
+#### Promotion procedure
 
-```text
-Artifact promotion procedure (trusted parent-side code only):
-Reference only for you: the parent performs these steps; you never perform them.
-
-Before execution, the parent opens and retains trusted, non-inheritable directory
-descriptors for the agent's scratch/ and artifacts/ roots, and records an allowlist
-of expected scratch-relative artifact files plus explicit per-file and cumulative
-byte limits. Never pass those descriptors to the agent or sandbox. After the sandbox
-and all its processes terminate, trusted parent-side code promotes each allowlisted
-file separately:
-
-1. Validate the declared relative path: reject absolute, empty, `.`, `..`, or
-   symlinked components.
-2. Walk each parent component from the retained scratch-root descriptor with
-   no-follow directory-relative operations; never reopen by path.
-3. Open the leaf no-follow and nonblocking.
-4. Verify with `fstat` that it is a regular file with link count exactly one and
-   within the recorded per-file and cumulative byte limits.
-5. Enforce those limits again while reading from that descriptor.
-6. Copy exactly the verified size, repeat `fstat`, and reject a changed identity,
-   type, link count, or size.
-7. For the destination, walk every parent component from the retained
-   artifacts-root descriptor with no-follow directory-relative operations; require
-   each existing component to be a real directory, and create any missing directory
-   exclusively before reopening and verifying it no-follow.
-8. Create the leaf exclusively without following links, verify that the opened
-   destination is a regular file with link count exactly one, and copy from the
-   verified source descriptor without reopening either path.
-9. Use equivalent race-safe APIs on non-POSIX systems.
-10. Never recursively copy or glob scratch, extract an archive into artifacts, or
-    open or promote a symlink, FIFO, socket, device, directory, hard-linked file,
-    changing file, or file that exceeds its bound.
-11. If any check is unavailable, cannot be enforced, or fails, discard the scratch
-    entry; if it is decisive evidence, retain `needs_validation` with the exact
-    promotion blocker.
-```
+The block is in [SKILL.md](SKILL.md#promotion-procedure). Copy it verbatim into the prompt of each bug hunter and bug verifier that has the sandbox, and into no other prompt.
 
 ### Bug-hunter result
 
@@ -133,7 +98,7 @@ All source paths are repository-relative, never absolute or traversal paths. A t
 
 ## Bug verifiers (subagent_type: `general`)
 
-The parent consolidates hunter candidates by fingerprint and then by root cause, and gives every unique candidate to a fresh `general` verifier that did not hunt it. Each verifier gets a canonical lowercase unique ID and its own `scratch/` plus parent-owned `artifacts/`. It receives only the candidate, the cited paths, the architecture facts needed to read them, the `FUNCTIONAL-BUGS.md` `Validation rules` block verbatim, the promotion procedure block above verbatim, the source/local execution boundary, the `confirmed` and `needs_validation` fingerprints, titles, and root causes (or claimed root causes) from `findings.json`, and the `confirmed`, `needs_validation`, and `rejected` branches of `bug-schema.json` copied verbatim. It must not receive another verifier's conclusion.
+The parent consolidates hunter candidates by fingerprint and then by root cause, and gives every unique candidate to a fresh `general` verifier that did not hunt it. Each verifier gets a canonical lowercase unique ID and its own `scratch/` plus parent-owned `artifacts/`. It receives only the candidate, the cited paths, the architecture facts needed to read them, the `FUNCTIONAL-BUGS.md` `Validation rules` block verbatim, the promotion procedure block verbatim when the verifier has the sandbox, the source/local execution boundary, the `confirmed` and `needs_validation` fingerprints, titles, and root causes (or claimed root causes) from `findings.json`, and the `confirmed`, `needs_validation`, and `rejected` branches of `bug-schema.json` copied verbatim. It must not receive another verifier's conclusion.
 
 #### Bug-verifier prompt
 
