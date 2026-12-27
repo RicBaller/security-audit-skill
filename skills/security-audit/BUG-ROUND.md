@@ -1,14 +1,31 @@
 # Functional Bug Round
 
-An optional round that hunts functional bugs: behavior that contradicts intended behavior the source itself states. It reuses the reconnaissance, sandbox, and promotion setup of the security audit, but it has its own budget, its own schema (`bug-schema.json`), and its own output (`bugs.json`). It never adds coverage-ledger units and never changes `findings.json`.
+An optional round that hunts functional bugs: behavior that contradicts intended behavior the source itself states. It runs after either full audit: the six-phase audit, whose reconnaissance, sandbox, and promotion setup it reuses, or the unit review (`After a unit review` below). It has its own budget, its own schema (`bug-schema.json`), and its own output (`bugs.json`). It never adds coverage-ledger units and never changes `findings.json`.
 
 ## When it runs
 
-Run this round only when `run-metadata.json.bug_round.enabled` is `true`. The default is a `bug_round` object whose only field is `enabled` set to `false`; the user turns it on. When the user enables the round at setup, the parent sets `bug_round.status` to `planned`. When enabled, `bug_round` holds `enabled`, `budget` (integer or null), `subsystems` (array), `status` (`planned`, `complete`, `incomplete`, or `skipped`), and `incomplete_reason` (string or null).
+Run this round only when `run-metadata.json.bug_round.enabled` is `true`. The default is a `bug_round` object whose only field is `enabled` set to `false`; the user turns it on. When the user enables the round at setup, the parent sets `bug_round.status` to `planned`. When enabled, `bug_round` holds `enabled`, `budget` (integer or null), `subsystems` (array), `status` (`planned`, `complete`, `incomplete`, or `skipped`), `incomplete_reason` (string or null), and `unhunted` (array of `{"subsystem", "reason"}`; see `Unhunted subsystems`).
 
-The round runs after Phase 5 and before Phase 6, so Phase 6 writes every output at once. The six phase numbers do not change.
+This section and the sections from `Inputs` to `Unhunted subsystems` describe the round in a six-phase audit. The round runs after Phase 5 and before Phase 6, so Phase 6 writes every output at once. The six phase numbers do not change.
 
 If `run_status` is `incomplete` when Phase 5 ends, launch nothing: set `bug_round.status` to `skipped` and `bug_round.incomplete_reason` to `security_run_incomplete`. Phase 6 discloses the skip.
+
+## After a unit review
+
+The unit review is the default full audit ([UNIT-REVIEW.md](UNIT-REVIEW.md)). It has no phases, no `run-metadata.json`, no `architecture.md`, no coverage ledger, and no sandbox. Run the bug round after its last pass and second check, when `final-report.cjs` has written `$OUT/final.json`. Everything in this file applies, with these differences:
+
+| Six-phase audit | Unit review |
+|---|---|
+| `run-metadata.json.bug_round` | `$OUT/bug-round.json`: one object with the same fields |
+| Skip when `run_status` is `incomplete` | Skip when `$OUT/final.json` does not exist or its `coverage` shows a unit that was not reviewed. Any other gap of the audit does not skip the round |
+| Subsystems from `architecture.md` | The parent divides the source directories in the scope of the audit into subsystems of about 60 files or fewer |
+| Seed leads from `findings.json` and `hardening` notes | The `refuted` records of `$OUT/final.json` with the verdict `not-security`: id, title, and reason |
+| Security records for the duplicate check | The `findings` and `primitives` of `$OUT/final.json`: id, title, and `missing_control` when the record has one. A rejection names that id |
+| `general` agents with a sandbox | Read-only agents, as the reviewers of the unit review. No scratch, no artifacts, no promotion procedure, and no execution: every result is derived from source |
+| `<output-dir>/bugs.json` | `$OUT/bugs.json` |
+| Phase 6 writes the reports | `owner-report.cjs` writes the reports ([OWNER-REPORT.md](OWNER-REPORT.md)) |
+
+Tell the user the number of agents and wait for approval, as for each pass of the unit review. Write each prompt to `$OUT/bug-prompts/` and save each reply unchanged in `$OUT/bug-replies/`, so that an interrupted round continues with the prompts that have no reply ([DELEGATION.md](DELEGATION.md)).
 
 ## Inputs
 
@@ -32,11 +49,11 @@ Before launch, the parent sets a canonical lowercase agent ID for each hunter an
 
 Every bug-hunter prompt contains these parts in this order:
 
-1. The bug-hunter preamble below.
+1. The bug-hunter preamble below, then parts `DATA_RULE` and `SECRET_RULE` of [prompt-parts.md](prompt-parts.md) as `Target text in agent prompts` in [SKILL.md](SKILL.md#target-text-in-agent-prompts) says. A bug hunter names text addressed to an AI system in the `notes` of its result, and a bug verifier in the record `description`.
 2. The assigned subsystem name and its repository-relative starting paths, plus the architecture facts needed to read them.
 3. The seed leads for this subsystem, or the statement that there are none.
 4. From `FUNCTIONAL-BUGS.md`, copied verbatim: `Core discipline (include in every bug-hunter prompt)`, every bold bug class with its paragraph, `Universal moves (apply across the above)`, and `Validation rules (apply before reporting ANY bug)`. Do not send block names alone.
-5. The promotion procedure block below, copied verbatim.
+5. The promotion procedure block of `SKILL.md`, copied verbatim, only when the hunter has the sandbox.
 6. The unique scratch/artifact paths, safe agent ID, predeclared promotion allowlist and byte limits, the Bug-hunter result block below, and the `confirmed` and `needs_validation` branches of `bug-schema.json` copied verbatim.
 
 #### Bug-hunter preamble — include in every bug-hunter prompt
@@ -72,44 +89,9 @@ up on several paths into one candidate. Return an empty candidate array when not
 survives the validation rules.
 ```
 
-#### Promotion procedure — copy this promotion procedure verbatim into every bug-hunter prompt
+#### Promotion procedure
 
-```text
-Artifact promotion procedure (trusted parent-side code only):
-Reference only for you: the parent performs these steps; you never perform them.
-
-Before execution, the parent opens and retains trusted, non-inheritable directory
-descriptors for the agent's scratch/ and artifacts/ roots, and records an allowlist
-of expected scratch-relative artifact files plus explicit per-file and cumulative
-byte limits. Never pass those descriptors to the agent or sandbox. After the sandbox
-and all its processes terminate, trusted parent-side code promotes each allowlisted
-file separately:
-
-1. Validate the declared relative path: reject absolute, empty, `.`, `..`, or
-   symlinked components.
-2. Walk each parent component from the retained scratch-root descriptor with
-   no-follow directory-relative operations; never reopen by path.
-3. Open the leaf no-follow and nonblocking.
-4. Verify with `fstat` that it is a regular file with link count exactly one and
-   within the recorded per-file and cumulative byte limits.
-5. Enforce those limits again while reading from that descriptor.
-6. Copy exactly the verified size, repeat `fstat`, and reject a changed identity,
-   type, link count, or size.
-7. For the destination, walk every parent component from the retained
-   artifacts-root descriptor with no-follow directory-relative operations; require
-   each existing component to be a real directory, and create any missing directory
-   exclusively before reopening and verifying it no-follow.
-8. Create the leaf exclusively without following links, verify that the opened
-   destination is a regular file with link count exactly one, and copy from the
-   verified source descriptor without reopening either path.
-9. Use equivalent race-safe APIs on non-POSIX systems.
-10. Never recursively copy or glob scratch, extract an archive into artifacts, or
-    open or promote a symlink, FIFO, socket, device, directory, hard-linked file,
-    changing file, or file that exceeds its bound.
-11. If any check is unavailable, cannot be enforced, or fails, discard the scratch
-    entry; if it is decisive evidence, retain `needs_validation` with the exact
-    promotion blocker.
-```
+The block is in [SKILL.md](SKILL.md#promotion-procedure). Copy it verbatim into the prompt of each bug hunter and bug verifier that has the sandbox, and into no other prompt.
 
 ### Bug-hunter result
 
@@ -119,13 +101,14 @@ Return exactly one JSON object, with no surrounding prose:
 {
   "subsystem": "the assigned subsystem",
   "reviewed_paths": ["repo/relative/path"],
-  "candidates": []
+  "candidates": [],
+  "notes": ""
 }
 ```
 
 Each `candidates` entry follows a branch of `bug-schema.json` but uses `proposed_verdict` in place of `verdict`:
 
-- `proposed_verdict` set to `confirmed`: include every field required by the `confirmed` branch other than `verdict`: `fingerprint`, `title`, `description`, `subsystem`, `root_cause`, `intended_behavior`, `trigger` (`inputs`, `instructions`, `observed_result`), `impact` (`score`, `reason`), `confidence` (`score`, `reason`), `remediation` (`strategy`, optional `code_changes` with `file_name` and `fixed_code`), ordered `trace`, `evidence`, and `security_relevant`. `trigger.observed_result` records the actual local output or the step-by-step source derivation, and says which one it is.
+- `proposed_verdict` set to `confirmed`: include every field required by the `confirmed` branch other than `verdict`: `fingerprint`, `title`, `description`, `subsystem`, `root_cause`, `intended_behavior`, `trigger` (`inputs`, `instructions`, `observed_result`), `impact` (`score`, `reason`), `confidence` (`score`, `reason`), `remediation` (`strategy`, optional `code_changes` with `file_name` and `fixed_code`), ordered `trace`, `evidence`, and `security_relevant`. `trigger.observed_result` records the actual local output or the step-by-step source derivation. A derivation starts with `Not executed.`
 - `proposed_verdict` set to `needs_validation`: include every field required by that branch other than `verdict`: `fingerprint`, `title`, `description`, `subsystem`, `claimed_root_cause`, nonempty `blockers`, `validation_plan` with a `local` step, ordered `trace`, `evidence`, and `security_relevant`. Do not include `root_cause`, `intended_behavior`, `trigger`, `impact`, `confidence`, `remediation`, or `reason`.
 - In both branches, `security_relevant` set to `true` requires a visible `security_note`; `false` forbids it.
 
@@ -133,7 +116,7 @@ All source paths are repository-relative, never absolute or traversal paths. A t
 
 ## Bug verifiers (subagent_type: `general`)
 
-The parent consolidates hunter candidates by fingerprint and then by root cause, and gives every unique candidate to a fresh `general` verifier that did not hunt it. Each verifier gets a canonical lowercase unique ID and its own `scratch/` plus parent-owned `artifacts/`. It receives only the candidate, the cited paths, the architecture facts needed to read them, the `FUNCTIONAL-BUGS.md` `Validation rules` block verbatim, the promotion procedure block above verbatim, the source/local execution boundary, the `confirmed` and `needs_validation` fingerprints, titles, and root causes (or claimed root causes) from `findings.json`, and the `confirmed`, `needs_validation`, and `rejected` branches of `bug-schema.json` copied verbatim. It must not receive another verifier's conclusion.
+The parent consolidates hunter candidates by fingerprint and then by root cause, and gives every unique candidate to a fresh `general` verifier that did not hunt it. Each verifier gets a canonical lowercase unique ID and its own `scratch/` plus parent-owned `artifacts/`. It receives only the candidate, parts `DATA_RULE` and `SECRET_RULE`, the cited paths, the architecture facts needed to read them, the `FUNCTIONAL-BUGS.md` `Validation rules` block verbatim, the promotion procedure block verbatim when the verifier has the sandbox, the source/local execution boundary, the `confirmed` and `needs_validation` fingerprints, titles, and root causes (or claimed root causes) from `findings.json`, and the `confirmed`, `needs_validation`, and `rejected` branches of `bug-schema.json` copied verbatim. It must not receive another verifier's conclusion.
 
 #### Bug-verifier prompt
 
@@ -184,5 +167,7 @@ node <skill-dir>/validate-findings.cjs --bugs <output-dir>/bugs.json
 Before Phase 6, the parent fixes only serialization and ordering errors the validator reports. A record that fails on content is discarded or sent to a fresh verifier, never edited; validator success proves format only, never that a bug is real. When every candidate from the launched hunters was validated and the validator passes, set `bug_round.status` to `complete` and `bug_round.incomplete_reason` to null. When the budget rule applied, keep `incomplete` with `bug_validation_budget_exhausted`; `bugs.json` still holds only validated records and must still pass the validator.
 
 ## Unhunted subsystems
+
+Record each subsystem that was not hunted, with its reason, in `bug_round.unhunted`.
 
 `bug_round.status` set to `complete` means every candidate from the launched hunters was validated, not that every subsystem was hunted. The parent lists every subsystem that was not hunted, whether the hunting allowance could not reach it or its hunter result was discarded, with that reason, in one place per report file: the bug-round line in the `REPORT.md` coverage section and the introduction of `BUGS.md`.

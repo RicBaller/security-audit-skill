@@ -5,39 +5,51 @@ Read this first. It describes what every file does, how the parts depend on each
 ## 1. What this repository is
 
 - A single **agent skill** named `security-audit` (upstream: `github.com/cloudflare/security-audit-skill`, MIT). It is installed into a coding agent with `npx skills add https://github.com/cloudflare/security-audit-skill --skill security-audit [--global]`.
-- Almost everything is **prompt text** (Markdown) that an agent loads and copies into sub-agent prompts. The only executable code is two zero-dependency Node.js validators and their tests.
-- No build, no package.json, no dependencies, no CI config. Node with Unicode property regexes (`\p{...}`) is required; tests were verified on Node v26 (75/75 pass).
-- Purpose of the skill: a defensive, source-first security audit that orchestrates isolated sub-agents (recon → hunters → critics → verifiers) and produces machine-validated JSON plus derived Markdown reports. It never sends traffic to deployed systems.
+- This is a fork. Own additions on top of upstream: the functional **bug round**, the **owner report** (Dutch report files), and extra attack points in `ATTACK-CLASSES.md` and `WEB-PROTOCOL-AND-AUTH.md`. Keep them when you merge upstream (§10).
+- Prompt text (Markdown) that an agent loads and copies into sub-agent prompts, plus zero-dependency Node.js scripts that plan, merge, validate, and report.
+- No build, no package.json, no dependencies. Node 18 or later, git, and Python 3 (one test). CI: `.github/workflows/tests.yml` (from upstream).
+- Purpose of the skill: a defensive, source-first security audit with isolated sub-agents that produces machine-checked JSON plus derived Markdown reports. It never sends traffic to deployed systems.
+- §4 and most of §3 describe the **six-phase audit** and the bug round. For the unit review and the diff review, `UNIT-REVIEW.md` and `DIFF-REVIEW.md` are the source of truth.
 
 ## 2. File index
 
-All skill files live in `skills/security-audit/` (the folder layout is required by `npx skills add`; see commit `75be8dd`).
+All skill files live in `skills/security-audit/` (the folder layout is required by `npx skills add`; see commit `75be8dd`). The files table in the root `README.md` lists every skill file; this table groups them.
 
-| File | Lines | Role | Loaded when |
-|---|---|---|---|
-| `README.md` (root) | 111 | Human overview, install, usage, design principles. Has a files table that must list every skill file. | Humans |
-| `SKILL.md` | 198 | Entry point. Frontmatter (`name`, `description` = trigger text). Operating modes, platform terminology, universal execution safety, full-audit setup, write isolation + artifact promotion procedure (canonical numbered list), `run-metadata.json`, prior runs, profiles, budget rules, core principles, severity anchors, 6-phase overview, terminal states, anti-patterns, `bug_round` metadata and the optional bug round step. | Always when the skill triggers |
-| `RECONNAISSANCE.md` | 156 | Phase 1: four recon agent prompts (1a–1d), prior-run input rules, `architecture.md` contents (~1,000-word cap), companion selection, **coverage-ledger contract** (unit shape, `coverage_id` derivation, state table, `attempts` archive). | Full audit, Phase 1 |
-| `HUNTING.md` | 251 | Phase 2: hunter assignment and priority order, required 9-part hunter prompt, verbatim blocks (core hunting method, promotion procedure, candidate gate), local validation boundaries, **structured hunter result** JSON, parent consolidation, **coverage-critic** JSON and wave loop, profile/budget bounds. | Full audit, Phase 2 |
-| `ATTACK-CLASSES.md` | 134 | Ordinary attack-class blocks (self-contained) + pointer table to the 10 companions. | Phase 1 selection, Phase 2 prompts |
-| `VALIDATION-AND-REPORTING.md` | 198 | Phase 3 candidate-verifier prompt (+ promotion block), Phase 4 `findings.json` rules, Phase 5 record verification + material-replacement rule, Phase 6 contents of `REPORT.md`, `FINDINGS-DETAIL.md`, `NEEDS-VALIDATION.md`, plus `BUGS.md` and the bug-round line in `REPORT.md` when `bug_round` is enabled. | Phases 3–6 |
-| 10 companion files (see §7) | 73–105 each | Domain-specific attack classes for hunters. | Only when recon finds the boundary in their `When to use this file` |
-| `report-schema.json` | 461 | JSON-Schema-subset contract for `findings.json`: top-level array, items `oneOf` three verdict branches. | Phases 4–5; read by `validate-findings.cjs` |
-| `validate-findings.cjs` | 805 | Validator for `findings.json`; with `--bugs` it validates `bugs.json` against `bug-schema.json`. | Phase 4, after every Phase 5 replacement; bug round output |
-| `validate-coverage-ledger.cjs` | 872 | Validator for `coverage-ledger.json`. | After seeding, after every ledger update, before Phase 6 |
-| `validate-findings.test.cjs` | 756 | `node:test` suite (findings validator, schema, CLI hardening, helper parity with ledger validator). | Development |
-| `validate-coverage-ledger.test.cjs` | 740 | `node:test` suite (ledger validator). | Development |
-| `BUG-ROUND.md` | 188 | Optional functional bug round (after Phase 5, before Phase 6): when it runs, inputs/seed leads, separate budget, bug-hunter prompt + result, bug verifiers, `bugs.json` output, unhunted subsystems. Carries the promotion block (byte-identical to `HUNTING.md`). | Only when `run-metadata.json.bug_round.enabled` |
-| `FUNCTIONAL-BUGS.md` | 60 | Functional bug classes (Core discipline, classes, Universal moves, Validation rules) for bug hunters. Never referenced from `ATTACK-CLASSES.md`. | Only in the bug round |
-| `bug-schema.json` | 550 | Schema for `bugs.json` (same keyword subset as `report-schema.json`): three verdict branches. | Bug round; read by `validate-findings.cjs --bugs` |
+| File | Role | Loaded when |
+|---|---|---|
+| `README.md`, `CONTRIBUTING.md`, `SECURITY.md` (root) | Human overview, test commands, disclosure | Humans |
+| `SKILL.md` | Entry point: `Choose a workflow`, operating modes, execution safety, six-phase setup, write isolation and the **only copy of the promotion procedure**, `run-metadata.json`, profiles, budget, severity anchors, six-phase overview, `bug_round` | Always when the skill triggers |
+| `advise.cjs` | Reads a repository and advises the workflow and steps | Start of a full audit |
+| `UNIT-REVIEW.md`, `unit-review/` | **Default full audit**: planner, merge, second check, cross-unit, entry, lifecycle, variant, chain and history steps, `final-report.cjs` | Full audit, unit review |
+| `DIFF-REVIEW.md`, `diff-review/` | Review of one change: packet builder, reviewer rules, gate | Diff review |
+| `DELEGATION.md`, `delegate/` | How to start agents when the harness cannot | Any full audit |
+| `deps/` | Dependency check (OSV; sends data out after approval) | Unit review step |
+| `THREAT-MODEL.md`, `ORG-CONTEXT-TEMPLATE.md`, `FRAMEWORK-DEFAULTS.md` + `.cjs` | Owner context and framework defaults for the packets | Any review |
+| `prompt-parts.md` | The one source of each text that more than one prompt holds (`{{NAME}}`) | Put in prompts by the scripts |
+| `RECONNAISSANCE.md` | Six-phase, Phase 1: recon prompts, `architecture.md`, **coverage-ledger contract** | Six-phase audit |
+| `HUNTING.md` | Six-phase, Phase 2: hunter prompt, structured hunter result, critic waves | Six-phase audit |
+| `VALIDATION-AND-REPORTING.md` | Six-phase, Phases 3-6; `BUGS.md` contents and the bug-round line | Six-phase audit |
+| `ATTACK-CLASSES.md`, 10 companions (§7), `attack-classes.cjs` | Attack classes; the script selects sections for a packet by their `Signals:` lines | Every workflow |
+| `report-schema.json`, `validate-findings.cjs` | Contract and validator of the six-phase `findings.json`; `--bugs` validates `bugs.json` | Phases 4-5, bug round |
+| `validate-coverage-ledger.cjs` | Validator of `coverage-ledger.json` | Six-phase audit |
+| `BUG-ROUND.md` | **Own.** Optional functional bug round, after either full audit | Only when the user asks for it |
+| `FUNCTIONAL-BUGS.md`, `bug-schema.json` | **Own.** Bug classes for the bug hunters; contract of `bugs.json` | Bug round |
+| `OWNER-REPORT.md`, `owner-report.cjs` | **Own.** Writes and checks `REPORT.md`, `FINDINGS-DETAIL.md`, `NEEDS-VALIDATION.md`, `BUGS.md` in the owner's Dutch format, from `final.json` or the six-phase `findings.json` | Last step, when the user has a report format |
+| `safe-open.cjs`, `safe-git.cjs`, `target-files.cjs` | Shared helpers of the scripts | - |
+| `*.test.cjs`, `delegate/omp-source.test.py` | Tests (§6) | Development |
 
 Local-only, untracked: `.remember/` (agent memory plugin state; not part of the skill).
 
 ## 3. Execution model
 
-### Modes (`SKILL.md` → Operating modes)
-- **Guidance mode** (default): security questions, focused reviews, triage. Use relevant parts only; no output dir, no artifacts, no six phases.
-- **Full audit mode**: explicit audit/pen-test of a codebase, "full/comprehensive/end-to-end" review, or requested report artifacts. Runs all six phases. Ambiguous → ask one question first.
+### Modes (`SKILL.md` → Choose a workflow, Operating modes)
+- **Guidance mode** (default): security questions, focused reviews, triage. No output dir, no artifacts.
+- **Full audit mode**, two workflows:
+  - **Unit review** (default): one read-only reviewer per unit of about 12 files, then the merge, the second check, and further passes. Executes no code. Result: `$OUT/final.json` and `$OUT/FINAL-REPORT.md`. No phases, ledger, or `run-metadata.json`.
+  - **Six-phase audit**: only for reproduction in a sandbox, a coverage ledger, or independent verification of each record. The rest of this section describes it.
+- **Diff review mode**: one change, one agent, a gate script.
+- **Threat model draft**: writes one `THREAT-MODEL.md`.
+- Optional after either full audit: the bug round, then the owner report.
 
 ### Roles (agent-neutral terminology)
 - **Parent**: coordinator; *sole writer* of shared run files.
@@ -56,7 +68,7 @@ Local-only, untracked: `.remember/` (agent memory plugin state; not part of the 
 | 5 | Independent record verification | Fresh `research` verifier per final `confirmed` and `needs_validation` record; material replacements get yet another fresh verifier | `verified` or replacement; validators rerun |
 | 6 | Target-neutral reporting | Parent | `REPORT.md`, `FINDINGS-DETAIL.md` (confirmed medium/high/critical only), `NEEDS-VALIDATION.md` |
 
-Optional **bug round** (only when `run-metadata.json.bug_round.enabled`; `BUG-ROUND.md`): runs after Phase 5 and before Phase 6 without renumbering phases. Fresh `general` bug hunters per subsystem, fresh `general` verifier per unique candidate, output `bugs.json`. Own budget (`bug_round.budget`, ~30% reserved for verifiers), additional to and not counted in `budget`, never draws on security reserves. Skipped when `run_status` is `incomplete` after Phase 5. Phase 6 then also writes `BUGS.md` and a bug-round line in `REPORT.md`.
+Optional **bug round** (`BUG-ROUND.md`). After a unit review: read-only agents, state in `$OUT/bug-round.json`, output `$OUT/bugs.json` (`After a unit review`). In a six-phase audit (only when `run-metadata.json.bug_round.enabled`): runs after Phase 5 and before Phase 6 without renumbering phases. Fresh `general` bug hunters per subsystem, fresh `general` verifier per unique candidate, output `bugs.json`. Own budget (`bug_round.budget`, ~30% reserved for verifiers), additional to and not counted in `budget`, never draws on security reserves. Skipped when `run_status` is `incomplete` after Phase 5. Phase 6 then also writes `BUGS.md` and a bug-round line in `REPORT.md`.
 
 Terminal states (exactly two): (a) all Phase 6 artifacts written and both validators pass (with the bug round on and not `skipped`, `validate-findings.cjs --bugs` must pass too), or (b) `run_status: "incomplete"` with exact `incomplete_reason`, disclosed in the report. Never stop mid-phase.
 
@@ -93,12 +105,12 @@ Default `~/security-audit-skill/<repo-name>/run-<N>` (next unused N). Inside the
 ```
 Agent ID: `^[a-z0-9][a-z0-9_-]{0,63}$`, lowercase, not `con|prn|aux|nul|com1-9|lpt1-9`.
 
-`run-metadata.json` (no validator, no schema) minimum fields: `run_id`, `repo`, `target`, `source_ref`, `profile`, `scope_paths`, `budget` (null if unset), `execution_policy: "sandboxed-source-and-local-only"`, selected companion files, prior-run paths, shared-file owners, `bug_round` (default `{"enabled": false}`; enabled: `budget`, `subsystems`, `status` ∈ `planned|complete|incomplete|skipped`, `incomplete_reason`), `run_status` (`in_progress` → `complete` | `incomplete` + `incomplete_reason`).
+`run-metadata.json` (no validator, no schema) minimum fields: `run_id`, `repo`, `target`, `source_ref`, `profile`, `scope_paths`, `budget` (null if unset), `execution_policy: "sandboxed-source-and-local-only"`, selected companion files, prior-run paths, shared-file owners, `bug_round` (default `{"enabled": false}`; enabled: `budget`, `subsystems`, `status` ∈ `planned|complete|incomplete|skipped`, `incomplete_reason`, `unhunted` `[{subsystem, reason}]`), `run_status` (`in_progress` → `complete` | `incomplete` + `incomplete_reason`).
 
 ### Safety rules (apply in both modes)
 Target-controlled code runs only in an OS-enforced sandbox with: no external network (isolated loopback only), empty allowlisted env with scratch-local HOME/tmp/caches, read-only target + toolchain, scratch-only writes, explicit low CPU/memory/process/file-size/disk/wall-clock limits. Any control missing → do not execute; record `needs_validation` with the exact blocker. No dependency installs/fetches, no deployed endpoints, real credentials, shared services, publishing, paid quota, or availability testing. Record only allowlisted env var names/safe values; never capture ambient env.
 
-**Artifact promotion procedure** (11 steps, descriptor-based, no-follow, regular file, link count 1, per-file + cumulative byte limits, exclusive create, never glob/recursive copy). Canonical list in `SKILL.md` → Write isolation; identical fenced copies in `HUNTING.md`, `VALIDATION-AND-REPORTING.md`, and `BUG-ROUND.md`.
+**Artifact promotion procedure** (11 steps, descriptor-based, no-follow, regular file, link count 1, per-file + cumulative byte limits, exclusive create, never glob/recursive copy). The only copy is `SKILL.md` → Promotion procedure; `HUNTING.md`, `VALIDATION-AND-REPORTING.md`, and `BUG-ROUND.md` refer to it.
 
 ## 4. Data contracts
 
@@ -172,12 +184,14 @@ Impact scale is `low|medium|high` (no likelihood, no `overall_severity`).
 
 Usage (exit 0 = `PASS: N … valid` on stdout; exit 1 = `ERROR:` lines + `FAIL: N validation error(s)` on stderr):
 ```sh
-node skills/security-audit/validate-findings.cjs <output-dir>/findings.json
-node skills/security-audit/validate-coverage-ledger.cjs <output-dir>/coverage-ledger.json
-node skills/security-audit/validate-findings.cjs --bugs <output-dir>/bugs.json   # bug round; PASS: N bugs valid
+node skills/security-audit/validate-findings.cjs [--repo <checkout>] <output-dir>/findings.json
+node skills/security-audit/validate-findings.cjs --bugs [--repo <checkout>] <output-dir>/bugs.json
+node skills/security-audit/validate-coverage-ledger.cjs <output-dir>/coverage-ledger.json [--repo <checkout>] [--findings <findings.json>] [--parent <agent-id>]
+node skills/security-audit/owner-report.cjs --out <audit dir> --check   # the owner report files agree; exit 2 on bad input
 ```
+The validators check six-phase files and `bugs.json`. The `findings.json` of a unit review is an object that `unit-review/merge-units.cjs` checks itself.
 
-Shared input hardening (both): open with `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` (refuses to run if the OS lacks them), reject symlinks/FIFOs/non-regular files, 5 MiB cap enforced on stat and while reading, strict UTF-8 (`TextDecoder` fatal), textual preflight before `JSON.parse`, generic messages for syntax errors, diagnostic strings escaped and clipped to 256 chars, error output capped at 100. Safe repo-relative path = non-empty, valid scalars, no surrounding whitespace, no control/format/separator/default-ignorable chars, no `\` or `:`, not absolute/`~`/drive-letter, no empty/`.`/`..` segment, no segment ending in space or dot, no Windows reserved names (`con`, `prn`, `aux`, `nul`, `clock$`, `conin$`, `conout$`, `com1-9`/`¹²³`, `lpt1-9`/`¹²³`, with or without extension).
+Shared input hardening (both): open with `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` (through `safe-open.cjs`; `--unsafe-open` allows a weaker check), reject symlinks/FIFOs/non-regular files, 5 MiB cap enforced on stat and while reading, strict UTF-8 (`TextDecoder` fatal), textual preflight before `JSON.parse`, generic messages for syntax errors, diagnostic strings escaped and clipped to 256 chars, error output capped at 100. Safe repo-relative path = non-empty, valid scalars, no surrounding whitespace, no control/format/separator/default-ignorable chars, no `\` or `:`, not absolute/`~`/drive-letter, no empty/`.`/`..` segment, no segment ending in space or dot, no Windows reserved names (`con`, `prn`, `aux`, `nul`, `clock$`, `conin$`, `conout$`, `com1-9`/`¹²³`, `lpt1-9`/`¹²³`, with or without extension).
 
 `validate-findings.cjs`:
 - Interprets `report-schema.json` itself (loaded from `__dirname`); only these keywords are allowed: `$comment, additionalProperties (boolean), const, description, enum, items, minimum, minItems, minLength, oneOf, pattern, properties, required, type, uniqueItems, visibleContent` (custom: string must contain a visible char + valid scalars). Adding any other keyword to the schema makes the validator refuse to load it.
@@ -186,22 +200,29 @@ Shared input hardening (both): open with `O_RDONLY|O_NOFOLLOW|O_NONBLOCK` (refus
 - Limits: 5 MiB, nesting 64, **every** array ≤ 1,000 items (not only top level), cyclic/repeated references rejected.
 - Semantic checks (`collectFindingSemanticErrors`): duplicate/unsorted fingerprints, positive lines, safe paths in `trace`/`evidence`/`code_changes`, trace kind ordering, forbidden fields per verdict, visible `observed_result` and `remediation.strategy`, `overall_severity ≤ impact`, `validation_plan` has a visible plan.
 - Exports: `LIMITS, PATH_FORBIDDEN_CHARACTER, UNSAFE_DIAGNOSTIC_CHARACTER, VISIBLE_CONTENT, WINDOWS_RESERVED_COMPONENT, collect, collectFindingSemanticErrors, collectSchemaErrors, hasVisibleProse, isSafeRelativeSourcePath, validateDocument`.
-- `--bugs` switches to `bug-schema.json` (`validateDocument(document, schema, kind = "findings")`; `kind` `"bugs"`) and `collectBugSemanticErrors` (sorted/unique `bug:` fingerprints, positive lines, safe paths, trace order, per-verdict forbidden fields, `security_relevant` ↔ `security_note`, visible prose). Shared checks live in `collectRecordSemanticErrors`. Exports additionally include `collectBugSemanticErrors`.
+- `--bugs` switches to `bug-schema.json` (`validateDocument(document, schema, repoRoot = null, { kind: "bugs" })`) and `collectBugSemanticErrors` (sorted/unique `bug:` fingerprints, positive lines, safe paths, trace order, per-verdict forbidden fields, `security_relevant` ↔ `security_note`, visible prose). Shared checks live in `collectRecordSemanticErrors`. Exports additionally include `collectBugSemanticErrors`.
 
 `validate-coverage-ledger.cjs`:
 - Hand-written (no schema file). Limits: 5 MiB, ≤10,000 units, nested collections ≤1,000 entries, objects ≤1,000 fields, nesting 64, ≤500,000 values (text preflight and parsed document), free text ≤4,096 chars, canonical ref ≤1,024, `coverage_id` ≤65,536.
 - Checks: required fields, canonical refs and recomputed `coverage_id`, duplicate ID vs. "canonical identity collision" (same ID, different semantic fields), one semantic tuple (`surface, boundary, subsystem, attack_class, lifecycle`) with two IDs, lexicographic order, safe paths, fingerprint pattern, block map (selected ∩ excluded = ∅, unique), enum values, state table, check ownership/artifacts, reviewed-path union, attempts archive rules.
-- Does **not** check: that block references exist in the Markdown files, that paths exist in the target, `run-metadata.json`, or cross-file consistency with `findings.json`.
-- Exports: `LIMITS, PATH_FORBIDDEN_CHARACTER, UNSAFE_DIAGNOSTIC_CHARACTER, VISIBLE_CONTENT, WINDOWS_RESERVED_COMPONENT, canonicalCoverageId, encodeCanonicalRef, hasVisibleProse, isSafeAgentId, isSafeRelativePath, preflightJsonText, readFileWithinLimit, safeQuote, validateDocument`.
+- Always checks that block names exist in the skill files and that local-check artifacts exist next to the ledger. Only with options: paths in the target (`--repo`), consistency with `findings.json` (`--findings`), no parent-owned unit (`--parent`). Never checks `run-metadata.json`.
+- Exports: `LIMITS, PATH_FORBIDDEN_CHARACTER, UNSAFE_DIAGNOSTIC_CHARACTER, VISIBLE_CONTENT, WINDOWS_RESERVED_COMPONENT, canonicalCoverageId, crossChecks, encodeCanonicalRef, hasVisibleProse, isSafeAgentId, isSafeRelativePath, preflightJsonText, readFileWithinLimit, safeQuote, validateDocument`.
 
 Validator success proves format and ledger consistency only, never that a finding is true.
 
 ## 6. Tests
 
 ```sh
-cd skills/security-audit && node --test validate-findings.test.cjs validate-coverage-ledger.test.cjs
+(
+export GIT_CONFIG_GLOBAL="$(mktemp)" GIT_CONFIG_NOSYSTEM=1
+node .github/check-chars.cjs   # after git add
+node --test skills/security-audit/*.test.cjs
+python3 -B skills/security-audit/delegate/omp-source.test.py
+node --test skills/security-audit/diff-review/*.test.cjs skills/security-audit/unit-review/*.test.cjs
+node --test skills/security-audit/deps/*.test.cjs skills/security-audit/delegate/*.test.cjs
+)
 ```
-Built-in `node:test` + `node:assert/strict`; CLI tests use `spawnSync` with 5 s (15 s hostile) timeouts and temp dirs under `os.tmpdir()`. Symlink/FIFO tests skip on Windows; CLI tests skip if `O_NOFOLLOW`/`O_NONBLOCK` are unavailable. Fixtures are built inline (`confirmed()`, `producerShapedFindings()`, `unit()` helpers). The parity test `keeps shared helpers aligned with the coverage-ledger validator` asserts both validators share identical `VISIBLE_CONTENT`, `PATH_FORBIDDEN_CHARACTER`, `WINDOWS_RESERVED_COMPONENT`, `UNSAFE_DIAGNOSTIC_CHARACTER`, the shared `LIMITS` keys (`inputBytes`, `nestingDepth`, `validationErrors`) and the same path verdicts on a corpus. No test covers the Markdown.
+Built-in `node:test` + `node:assert/strict`; CLI tests use `spawnSync` with 5 s (15 s hostile) timeouts and temp dirs under `os.tmpdir()`. Symlink/FIFO tests skip on Windows; CLI tests skip if `O_NOFOLLOW`/`O_NONBLOCK` are unavailable. Fixtures are built inline (`confirmed()`, `producerShapedFindings()`, `unit()` helpers). The parity test `keeps shared helpers aligned with the coverage-ledger validator` asserts both validators share identical `VISIBLE_CONTENT`, `PATH_FORBIDDEN_CHARACTER`, `WINDOWS_RESERVED_COMPONENT`, `UNSAFE_DIAGNOSTIC_CHARACTER`, the shared `LIMITS` keys (`inputBytes`, `nestingDepth`, `validationErrors`) and the same path verdicts on a corpus. `attack-classes.test.cjs` checks the `Signals:` lines, the byte caps, and that no text of `prompt-parts.md` is copied into another file. `owner-report.test.cjs` builds its input with the real `final-report.cjs`, so a change of the `final.json` contract in a merge shows there.
 
 ## 7. Companion catalog
 
@@ -226,20 +247,22 @@ Every companion has the same skeleton, in this order: `# Title` → `#### When t
 
 Nothing below is enforced by tests unless stated. Grep before you finish.
 
-1. **Promotion procedure**: numbered list in `SKILL.md` (Write isolation) ↔ fenced block in `HUNTING.md` ↔ fenced block in `VALIDATION-AND-REPORTING.md` ↔ fenced block in `BUG-ROUND.md`. All three fenced blocks are byte-identical today (check, each against `HUNTING.md`: `diff <(sed -n '/^Artifact promotion procedure/,/promotion blocker\.$/p' HUNTING.md) <(sed -n '/^Artifact promotion procedure/,/promotion blocker\.$/p' VALIDATION-AND-REPORTING.md)`, and the same with `BUG-ROUND.md`); `SKILL.md` says they state "the same rules in the same order".
+1. **Promotion procedure**: one copy, in `SKILL.md`. Never copy it into another file; refer to `SKILL.md#promotion-procedure`.
 2. **Findings contract**: `report-schema.json` ↔ `collectFindingSemanticErrors` in `validate-findings.cjs` ↔ field lists in `VALIDATION-AND-REPORTING.md` Phase 4 ↔ `proposed_verdict` field lists in `HUNTING.md` ↔ fixtures in `validate-findings.test.cjs`. New schema keywords must also be added to `SUPPORTED_KEYWORDS` and `validate()`.
 3. **Ledger contract**: unit example + state table + `prior_status` list in `RECONNAISSANCE.md` ↔ `REQUIRED_FIELDS`, `STATUSES`, `PRIOR_STATUSES`, `ATTEMPT_FIELDS`, `validateStateInvariants` in `validate-coverage-ledger.cjs` ↔ hunter result rules in `HUNTING.md` ↔ `SKILL.md` prior-run rules.
 4. **Shared validator helpers**: regexes and shared `LIMITS` must stay identical in both validators (tested by the parity test).
 5. **Limits stated in prose**: `RECONNAISSANCE.md` (ledger: 5 MiB, 64, 10,000 units, 1,000 nested entries, 500,000 values, 100 errors) and `VALIDATION-AND-REPORTING.md` Phase 4 (findings: 5 MiB, "1,000 top-level findings", 64, 100) ↔ `LIMITS` in code. Note the prose undersells the findings limit: code caps every array at 1,000.
 6. **Attack-class names are IDs**: renaming a bold class name or companion heading changes `FILE.md#Name` refs and therefore `coverage_id`s; prior runs then stop matching. Treat names as stable API.
-7. **New companion file**: follow the skeleton in §7, add a pointer bullet in `ATTACK-CLASSES.md`, a row in the root `README.md` files table, and keep `subagent_type` headings.
+7. **New companion file**: follow the skeleton in §7, add the `Path signals:` and `Signals:` lines and a byte cap in `COMPANION_LIMITS` (`attack-classes.cjs`), add a pointer in `ATTACK-CLASSES.md`, a row in the root `README.md` files table, and keep `subagent_type` headings.
 8. **Agent ID rule** appears in `SKILL.md`, `RECONNAISSANCE.md`, and as `AGENT_ID_PATTERN` + `WINDOWS_RESERVED_AGENT_ID` in the ledger validator.
 9. **Fingerprint pattern** appears in `HUNTING.md` candidate gate, `report-schema.json` (three times), `bug-schema.json` (three times, `^bug:`-prefixed pattern), and `FINGERPRINT_PATTERN` in the ledger validator.
 10. **Security reason strings** in §3 (the first five) appear in `SKILL.md`, `RECONNAISSANCE.md`, `HUNTING.md`; keep spelling identical.
 11. **Phase names/outputs**: README "What it does" + files table ↔ `SKILL.md` workflow ↔ phase files.
 12. **Bugs contract**: `bug-schema.json` ↔ `collectBugSemanticErrors` in `validate-findings.cjs` ↔ field lists in `BUG-ROUND.md` and Phase 6 `BUGS.md` in `VALIDATION-AND-REPORTING.md` ↔ bug tests in `validate-findings.test.cjs`.
 13. **`FUNCTIONAL-BUGS.md` is never referenced from `ATTACK-CLASSES.md`** and is not a companion (no selection trigger); only `BUG-ROUND.md` loads it.
-14. **Bug-round reason strings and `bug_round` fields**: the reason strings `bug_validation_budget_exhausted` and `security_run_incomplete` appear only in `BUG-ROUND.md` (and §3 here); the `bug_round` fields appear in `SKILL.md`, `BUG-ROUND.md`, and `VALIDATION-AND-REPORTING.md`; keep spelling identical.
+14. **Bug-round reason strings and `bug_round` fields**: the reason strings `bug_validation_budget_exhausted` and `security_run_incomplete` appear in `BUG-ROUND.md` (and §3 here); the `bug_round` fields appear in `SKILL.md`, `BUG-ROUND.md`, `VALIDATION-AND-REPORTING.md`, and `owner-report.cjs`; keep spelling identical.
+15. **Owner report**: `owner-report.cjs` (`LABELS`, the renderers, and `check`) ↔ the report format specification of the user (outside this repository) ↔ `build()` in `unit-review/final-report.cjs` ↔ `report-schema.json` and `bug-schema.json` ↔ `OWNER-REPORT.md`. The labels and the `Fix-branch` lines are also edited by other tools of the owner: do not rename them.
+16. **Shared prompt text**: change it in `prompt-parts.md` only.
 
 ## 9. House style (from commit `c1239b9`)
 
@@ -250,4 +273,6 @@ Nothing below is enforced by tests unless stated. Grep before you finish.
 
 ## 10. History
 
-`4de1ac8` initial → `75be8dd` files moved into `skills/security-audit/` for `npx skills` → `71e1549` trace ordering validation → `f5c2df0` memory-safety companion → `b6b3f15` AI/LLM, web-protocol/auth, client-side companions → `c1239b9` house style → `158eb44` (PR #12) workflow, findings contract and validators reworked end to end (coverage ledger + its validator and tests, profiles, budget, promotion procedure, plus the six companions supply-chain, cloud, protocols, resource-exhaustion, data-isolation, desktop/mobile/IPC) → `c1c8a8c` guidance vs. full audit modes → bug round: `bug-schema.json` + `validate-findings.cjs --bugs`, `FUNCTIONAL-BUGS.md`, `BUG-ROUND.md`, wiring in `SKILL.md` and `VALIDATION-AND-REPORTING.md` (`BUGS.md`), tests 65 → 75 (`470dd9f`..`c47775f`).
+`4de1ac8` initial → `75be8dd` files moved into `skills/security-audit/` for `npx skills` → `71e1549` trace ordering validation → `f5c2df0` memory-safety companion → `b6b3f15` AI/LLM, web-protocol/auth, client-side companions → `c1239b9` house style → `158eb44` (PR #12) workflow, findings contract and validators reworked end to end (coverage ledger + its validator and tests, profiles, budget, promotion procedure, plus the six companions supply-chain, cloud, protocols, resource-exhaustion, data-isolation, desktop/mobile/IPC) → `c1c8a8c` guidance vs. full audit modes → bug round: `bug-schema.json` + `validate-findings.cjs --bugs`, `FUNCTIONAL-BUGS.md`, `BUG-ROUND.md`, wiring in `SKILL.md` and `VALIDATION-AND-REPORTING.md` (`BUGS.md`), tests 65 → 75 (`470dd9f`..`c47775f`). → `317357e` merge of upstream `ff8913c` (88 commits: unit review as the default audit, diff review, threat model, dependency check, `advise.cjs`, CI), with the own additions kept → bug round after a unit review, owner report.
+
+Merging upstream: `git remote` for upstream is not configured by default; merge with a merge commit, keep the files marked **Own** in §2, keep `--bugs` in `validate-findings.cjs`, and run all tests of §6.
