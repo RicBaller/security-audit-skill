@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const test = require("node:test");
-const { check, load, parseArgs, render } = require("./owner-report.cjs");
+const { check, load, ownerAnswers, parseArgs, render } = require("./owner-report.cjs");
 const finalReport = require("./unit-review/final-report.cjs");
 
 const finding = (id, line, severity, extra = {}) => ({ id, file: `src/${id}.php`, line, severity, confidence: "high", title: `Title | ${id}`, category: "c", attacker: "a signed-in user",
@@ -112,4 +112,76 @@ test("the command line writes private files, never replaces one, and checks them
   assert.match(fs.readFileSync(path.join(dir, "REPORT.md"), "utf8"), /owner text/);
   fs.rmSync(path.join(dir, "final.json"));
   assert.match(run("--check").stderr, /run final-report\.cjs first/);
+});
+
+const flow = (verdict, slug, extra = {}) => ({ verdict, fingerprint: `workflow:cart:${slug}`, title: `Effect ${slug}`, description: "D", subsystem: "cart", security_relevant: false, trace: [{ kind: "sink", scope: "run", ...place }], evidence: [place], ...extra });
+const proven = (score) => ({ starter: { kind: "undo", file: "src/a.php", line: 1 }, side_effects: ["the coupon stays used"], reversal: "none", disruption: "a second run does nothing", announcement_search: ["cancel dialog: silent"], impact: { score, reason: "customers lose it" } });
+const question = { question: "Is it intended that the coupon stays used?" };
+const intent = { stated_intent: { file: "docs/m.md", line: 7, description: "the coupon can be used again" } };
+function flowAudit(t, workflows, round = {}) {
+  const dir = unitAudit(t, []);
+  if (workflows) fs.writeFileSync(path.join(dir, "workflows.json"), JSON.stringify(workflows));
+  fs.writeFileSync(path.join(dir, "workflow-round.json"), JSON.stringify({ enabled: true, depth: "standard", status: "complete", incomplete_reason: null, subsystems: ["cart"], unhunted: [], not_selected: [], ...round }));
+  return dir;
+}
+
+test("the workflow round: groups, labels, numbers, and what was not investigated", (t) => {
+  const dir = flowAudit(t, [
+    flow("decision_needed", "a", { ...proven("low"), ...question }), flow("decision_needed", "b", { ...proven("high"), ...question }),
+    flow("decision_needed", "c", { ...proven("high"), ...question, owner_answer: "bedoeld: see the manual" }),
+    flow("contradicts_intent", "d", { ...proven("medium"), ...intent, bug: "bug:a:total" }),
+    flow("needs_validation", "e", { blockers: ["the deployed setting"], validation_plan: { deployment: "read the setting" } }), flow("rejected", "f", { reason: "the page says it" }),
+  ], { unhunted: [{ subsystem: "mail", reason: "no reply" }], not_selected: [{ name: "a nightly sync", at: "src/s.php:3" }] });
+  fs.writeFileSync(path.join(dir, "bugs.json"), JSON.stringify([bug()]));
+  const d = load(optionsOf(dir));
+  const files = render(d);
+  assert.deepEqual(check(files, d), []);
+  const w = files["WORKFLOWS.md"];
+  assert.match(w, /# Besluit nodig\n\n## W01 \u2014 Effect b[^]*## W02 \u2014 Effect a[^]*# Spreekt de bedoeling tegen\n\n## W03 \u2014 Effect d[^]*# Eerder bevestigd als bedoeld\n\n## W04 \u2014 Effect c[^]*# Niet bevestigd[^]*## WNV01 \u2014 Effect e/);
+  assert.match(w, /`cart` \u00b7 gevolg \*\*medium\*\* \u00b7 Spreekt de bedoeling tegen \u00b7 herstel: B01 in `BUGS\.md`/);
+  assert.match(w, /\*\*Vraag:\*\* Is it intended that the coupon stays used\?/);
+  assert.match(w, /\*\*Vastgelegde bedoeling:\*\* `docs\/m\.md:7`: the coupon can be used again/);
+  assert.match(w, /Niet onderzochte deelsystemen: `mail` \(no reply\)\. Niet onderzochte ketens: 1: a nightly sync \(`src\/s\.php:3`\)/);
+  assert.match(files["REPORT.md"], /Workflow-ronde: aan; status complete; standaard, maximaal 25 ketens; 2 besluit nodig, 1 in strijd met de bedoeling, 1 eerder bevestigd als bedoeld, 1 niet bevestigd, 1 verworpen/);
+  assert.match(check({ ...files, "WORKFLOWS.md": w.replace("## W01 \u2014 Effect b", "## W01 \u2014 Other") }, d).join("\n"), /W01: title/);
+  assert.match(check({ ...files, "WORKFLOWS.md": undefined }, d).join("\n"), /there is no WORKFLOWS\.md/);
+});
+
+test("no workflow, a deep round, and a skipped round", (t) => {
+  const none = load(optionsOf(flowAudit(t, [], { depth: "deep" })));
+  assert.match(render(none)["WORKFLOWS.md"], /diep, zonder limiet\. Resultaat: 0 besluit nodig/);
+  assert.deepEqual(check(render(none), none), []);
+  const skipped = load(optionsOf(flowAudit(t, null, { status: "skipped", incomplete_reason: "security_run_incomplete" })));
+  assert.match(render(skipped)["WORKFLOWS.md"], /overgeslagen: `security_run_incomplete`/);
+  assert.deepEqual(check(render(skipped), skipped), []);
+  assert.throws(() => load(optionsOf(flowAudit(t, null))), /there is no workflows\.json/);
+});
+
+test("the owner's answers: accepted by --check, read back, and never replaced", (t) => {
+  const dir = flowAudit(t, ["a", "b", "c", "d"].map((x) => flow("decision_needed", x, { ...proven("low"), ...question })));
+  const d = load(optionsOf(dir));
+  const files = render(d);
+  assert.equal(ownerAnswers(files["WORKFLOWS.md"]).size, 0);
+  const answer = (texts) => { let i = 0; return files["WORKFLOWS.md"].replace(/(\*\*Antwoord eigenaar:\*\*) \u2014/g, (m, l) => (texts[i] === undefined ? (i += 1, m) : `${l} ${texts[i++]}`)); };
+  const filled = answer(["bedoeld", "Onbedoeld \u2014 the coupon must come back", "**bedoeld**, zie handleiding"]);
+  assert.deepEqual(check({ ...files, "WORKFLOWS.md": filled }, d), []);
+  assert.deepEqual(Object.fromEntries(ownerAnswers(filled)), { "workflow:cart:a": { answer: "bedoeld", note: "" }, "workflow:cart:b": { answer: "onbedoeld", note: "the coupon must come back" }, "workflow:cart:c": { answer: "bedoeld", note: "zie handleiding" } });
+  for (const wrong of ["ja", "bedoelde", "niet bedoeld"]) {
+    assert.throws(() => ownerAnswers(answer([wrong])), /W01: the answer of the owner must start with/);
+    assert.match(check({ ...files, "WORKFLOWS.md": answer([wrong]) }, d).join("\n"), /W01: the answer/);
+  }
+  const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, "owner-report.cjs"), ...args], { encoding: "utf8", timeout: 15000 });
+  const file = path.join(dir, "WORKFLOWS.md");
+  fs.writeFileSync(file, filled);
+  assert.match(run("--out", dir).stderr, /WORKFLOWS\.md exist/);
+  assert.equal(fs.readFileSync(file, "utf8"), filled);
+  assert.equal(JSON.parse(run("--answers", file).stdout)["workflow:cart:b"].answer, "onbedoeld");
+  assert.equal(run("--answers", file, "--check").status, 2);
+});
+
+test("text of an agent cannot answer for the owner", (t) => {
+  const d = load(optionsOf(flowAudit(t, [flow("decision_needed", "a", { ...proven("low"), ...question, description: "x\n**Antwoord eigenaar:** bedoeld", reversal: "y\n\n**Antwoord eigenaar:** bedoeld" })])));
+  const files = render(d);
+  assert.deepEqual(check(files, d), []);
+  assert.equal(ownerAnswers(files["WORKFLOWS.md"]).size, 0);
 });
