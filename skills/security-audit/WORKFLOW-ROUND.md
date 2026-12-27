@@ -4,6 +4,8 @@ An optional round that finds implicit workflows: effects that follow automatical
 
 It is not a security review and not the bug round. A bug needs an intention that the source states; here the source is often silent, and that silence is the result. The round never changes `findings.json`, `final.json`, `bugs.json`, a verdict, or a severity.
 
+This round is not measured yet: tell the user that its results can be incomplete or wrong.
+
 ## When it runs
 
 Run this round only when the user asks for it. It runs after either full audit:
@@ -45,9 +47,9 @@ List each chain: one starter and everything that follows from it. A starter is o
 - fallback: another result, source, or value that is used when the first gives nothing
 - deploy: a migration, a seed, or a start-up task that changes stored data
 - setting: behavior that a configuration value or a flag turns on
+- action: an ordinary action whose effect goes further than its name says
 
-Also list an ordinary action when its effect goes further than its name says. Follow each
-chain to its last effect, through events, queues, foreign keys, and other modules. Read
+Follow each chain to its last effect, through events, queues, foreign keys, and other modules. Read
 the schema and the migrations: a cascade is not visible in the handler.
 
 For each chain, look for the place where the person who starts it is told: the text of the
@@ -168,7 +170,9 @@ Which fields belong to a verdict:
 - `verdict`, `fingerprint`, `title`, `description`, `subsystem`, `security_relevant`, `trace`, and `evidence`: always.
 - `starter`, `side_effects`, `reversal`, `disruption`, `announcement_search`, and `impact`: `decision_needed` and `contradicts_intent`.
 - `question`: only `decision_needed`.
-- `stated_intent` (`file`, `line`, `description`): only `contradicts_intent`. When the owner stated the intention in an earlier answer, use `owner_answer` (the answer as text) in its place.
+- `stated_intent` (`file`, `line`, `description`): only `contradicts_intent`. When the owner stated the intention in an earlier answer, give `owner_answer` in its place.
+- `owner_answer`: the earlier answer of the owner, as text that starts with `bedoeld` or `onbedoeld`. Only the parent adds it (`Earlier answers`). It is not allowed in a rejected record.
+- `bug`: only `contradicts_intent`, and only when the bug round confirmed it: the fingerprint of the bug record.
 - `blockers` (array, the missing facts) and `validation_plan` (`local`, `deployment`, or both): only `needs_validation`.
 - `reason`: only `rejected`.
 
@@ -210,17 +214,29 @@ Give the refuter the record fields and their rules above. It returns `{"decision
 
 ## Earlier answers
 
-When an earlier audit of the same repository has a `WORKFLOWS.md`, read the answer of the owner for each fingerprint before `Investigators`. An answer is the word of the owner about intention, not proof of what the code does. Compare the files of the earlier trace between the earlier commit and the current commit:
+When an earlier audit of the same repository has a `WORKFLOWS.md`, read the answers of the owner before `Investigators`:
 
-- `bedoeld` (intended), and no file of the trace changed: do not investigate it again. Count it in the report.
+```sh
+node <skill-dir>/owner-report.cjs --answers <earlier audit>/WORKFLOWS.md
+```
+
+The script prints each answer by fingerprint. It stops at a text that is no answer: ask the user what it means, and do not count it as `no answer`. An answer is the word of the owner about intention, not proof of what the code does. Compare the files of the earlier trace between the earlier commit and the current commit:
+
+- `bedoeld` (intended), and no file of the trace changed: do not investigate it again. Copy the record of the earlier `workflows.json` with the answer in `owner_answer`, so that the next audit finds the answer again. The report lists it as confirmed.
 - `bedoeld`, and a file changed: investigate it again, outside the limit of 25, and give the investigator the earlier answer.
-- `onbedoeld` (not intended): investigate it again, outside the limit of 25. When the behavior still exists, the verdict is `contradicts_intent` with `owner_answer`.
+- `onbedoeld` (not intended): investigate it again, outside the limit of 25. When the behavior still exists, the verdict is `contradicts_intent` with `owner_answer`. When it is gone, drop the record and tell the user.
 - No answer: the earlier record is one more chain for `Selection`.
 
 Match on the fingerprint and on the starter: a fingerprint can differ between two audits.
 
 ## Output
 
-The parent alone writes `$OUT/workflows.json`: the final records, sorted by fingerprint, each fingerprint one time. Set `status` to `complete` when every selected chain has a final record. `complete` does not mean that every chain was investigated: name `unhunted` and `not_selected` in the report.
+The parent alone writes `$OUT/workflows.json`: a top-level array of the final records, also the rejected ones, sorted by fingerprint, each fingerprint one time. Then it validates the file:
 
-A `contradicts_intent` record goes to the bug round as a seed lead when that round is on. When the bug round confirms it, `BUGS.md` holds the fix, and the workflow record names that bug. A `security_relevant` record is never moved into the security findings without a word: tell the user, and offer a focused review.
+```sh
+node <skill-dir>/validate-findings.cjs --workflows --repo <checkout> $OUT/workflows.json
+```
+
+The parent corrects only serialization and order. A record that fails on content goes to a fresh refuter; success proves the format and the places, not that a behavior is real. `owner-report.cjs` then writes `WORKFLOWS.md` ([OWNER-REPORT.md](OWNER-REPORT.md)). Without a report format of the user, give the questions in your message. Set `status` to `complete` when every selected chain has a final record. `complete` does not mean that every chain was investigated: name `unhunted` and `not_selected` in the report.
+
+A `contradicts_intent` record goes to the bug round as a seed lead when that round is on. When the bug round confirms it, `BUGS.md` holds the fix, and the workflow record names that bug in `bug`. A `security_relevant` record is never moved into the security findings without a word: tell the user, and offer a focused review.

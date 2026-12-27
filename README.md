@@ -236,6 +236,8 @@ The six-phase audit runs these phases:
 
 Optionally, when you ask for it, a **functional bug round** runs after either full audit (in the six-phase audit: after Phase 5 and before Phase 6). It hunts behavior that contradicts what the source itself states as intended, validates each candidate with a fresh verifier, and writes `bugs.json` and `BUGS.md` next to the security report. It has its own budget, never changes security findings, and is validated with `validate-findings.cjs --bugs`.
 
+Also optionally, a **workflow round** finds implicit workflows: effects that follow automatically from an action and that no page or manual mentions. It proves each one from source and asks you one question: is this intended? A later audit reads your answers back. By default it investigates at most 25 chains; a deep round has no limit. This round is new and has not been measured with agents yet.
+
 The parent runs `validate-coverage-ledger.cjs` after creating the ledger and after each later ledger update. It runs `validate-findings.cjs` in Phase 4 and again after every Phase 5 replacement.
 
 The verdicts are distinct: `confirmed` has a complete source trace and bounded observed result, `needs_validation` has an exact unresolved fact and no severity, and `rejected` records a disproved candidate.
@@ -265,10 +267,11 @@ Multiple runs against the same repo are additive. The skill uses prior ledgers a
 | `FUNCTIONAL-BUGS.md` | Functional bug classes for the optional bug round |
 | `BUG-ROUND.md` | Optional bug round procedure: budget, bug hunters, verifiers, `bugs.json` output |
 | `OWNER-REPORT.md`, `owner-report.cjs` | Writes and checks the report files of an owner's own (Dutch) format from the data of either full audit |
+| `WORKFLOW-ROUND.md`, `workflow-schema.json` | Optional workflow round: finds automatic behavior that nobody is told about and asks the owner if it is intended; JSON schema of `workflows.json` |
 | `VALIDATION-AND-REPORTING.md` | Phases 3–6 candidate validation, structured output, record verification, and reporting |
 | `report-schema.json` | JSON schema for all three `findings.json` verdicts |
 | `bug-schema.json` | JSON schema for `bugs.json` verdicts |
-| `validate-findings.cjs` | Zero-dependency validator for `findings.json` in Phases 4 and 5, and for `bugs.json` with `--bugs` |
+| `validate-findings.cjs` | Zero-dependency validator for `findings.json` in Phases 4 and 5, for `bugs.json` with `--bugs`, and for `workflows.json` with `--workflows` |
 | `validate-findings.test.cjs` | Findings-validator tests and producer-compatible fixture checks |
 | `validate-coverage-ledger.cjs` | Zero-dependency validator for `coverage-ledger.json` in Phases 1–5 |
 | `validate-coverage-ledger.test.cjs` | Coverage-ledger validator tests |

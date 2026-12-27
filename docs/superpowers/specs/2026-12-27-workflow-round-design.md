@@ -185,6 +185,8 @@ Schatting: 7 tot 9 agents per meting, dus 21 tot 27 in totaal. Elke aanpassing m
 
 **Volgorde:** eerst de testset, dan de prompts van de ronde, dan meten. Pas als dat goed is, volgen schema, rapport en documentatie. Zo bouwen we geen rapport rond een methode die niet werkt.
 
+De eigenaar koos op 27 december 2026 om zonder meting door te bouwen. De ronde staat daarom in de teksten als niet gemeten; de testset blijft klaarstaan.
+
 ## Vastgelegde keuzes
 
 1. De ronde staat standaard uit, net als de bug-ronde.
