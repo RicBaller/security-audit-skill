@@ -26,6 +26,7 @@ Each workflow finds a different kind of defect. Choose from what the user asks a
 | + variant search | each confirmed finding of severity medium or above, and each unchecked high finding, the most severe first | the other places with the same root cause | new root causes | one agent per finding, up to 10 |
 | + chain step | the primitives and the confirmed findings, when the second checks found 2 or more primitives | an attack in which one weakness gives what another needs | chains through code that no finding names | 1 agent, or none |
 | + history lens and stated invariants | the commits that fixed a security defect (up to 15); the security properties that the documents state (up to 30, in the prompts of round 1) | the root cause of a past fix in another place, an incomplete fix; a path where a stated property does not hold | defects with no past fix and no stated property; nothing without git history or such documents | up to 3 agents; the invariants add no agent |
+| + bug round ([BUG-ROUND.md](BUG-ROUND.md)) | one subsystem; only when the user asks for it | functional bugs: behavior that contradicts what the source states as intended | security defects | one agent per subsystem, then one per candidate (not measured) |
 | Six-phase audit (this file) | the attack classes of a coverage ledger, with critics and independent verifiers | broad coverage by attack class, with reproduction in a sandbox when the code can run | little, at high cost; without execution every result stays `needs_validation` | about 2.3 agents per unit: 120-150 agents, 6-9 h |
 
 Decide in this order:
@@ -39,6 +40,8 @@ Decide in this order:
 7. Add the entry-point pass when the code has many routes or RPC methods, the variant search when a second check confirmed a finding of severity medium or above (after the other passes: the `Quick start` of [UNIT-REVIEW.md](UNIT-REVIEW.md) gives the order), and the history lens when `advise.cjs` lists it. Add the chain step when the second checks found 2 or more primitives (the merge prints it).
 8. Add the dependency check when the repository has lockfiles. It is the one step that sends data out (public package names and versions): ask the user first. Add the dependency-parser step when `advise.cjs` lists it.
 9. Use the six-phase audit when the owners need reproduced findings, a coverage ledger, or the six-phase files, and then with a scope: the parts with high findings or open items of the unit review. When the code cannot run offline, tell the user before you start it that it can confirm nothing by reproduction. When no sandbox for target code exists (`Universal execution safety`), tell the user before planning that no finding can reach `confirmed`, and offer the unit review instead.
+10. Add the bug round only when the user asks for functional bugs. It runs after either full audit and never changes its findings.
+11. When the user has a report format specification (`REPORT.md`, `FINDINGS-DETAIL.md`, `NEEDS-VALIDATION.md`, `BUGS.md`), write those files as the last step of either full audit: [OWNER-REPORT.md](OWNER-REPORT.md).
 
 Before you report, check that you did not stop early: a merge or a pass that prints `next:` names a step that is due. Run it, or tell the user why you did not. When a script of the skill has a defect, follow `When a script has a defect` in [UNIT-REVIEW.md](UNIT-REVIEW.md): record it as a gap, and do not edit its input or output.
 
@@ -111,6 +114,7 @@ The parent creates and is the only writer of shared run files:
 - `REPORT.md`
 - `FINDINGS-DETAIL.md`
 - `NEEDS-VALIDATION.md`
+- `bugs.json` and `BUGS.md`, when the bug round is on
 
 Each hunter or verifier receives a unique root under `<output-dir>/agents/<agent-id>/`, with separate `scratch/` and `artifacts/` directories. Canonical agent IDs match `^[a-z0-9][a-z0-9_-]{0,63}$` and must not equal a Windows device name such as `con`, `prn`, `aux`, `nul`, `com1` through `com9`, or `lpt1` through `lpt9`. Lowercase IDs prevent case-fold collisions. The agent and every target-controlled process may write only to `scratch/`; retained `artifacts/` is parent-owned, is never exposed to the sandbox, and is writable only by trusted parent-side promotion code. Agents may not change shared files, target source, retained artifacts, or another agent's directory. Do not use `/tmp` or the host home directory as a writable fallback.
 
@@ -159,7 +163,7 @@ For a reproduced check, record the command, exact test input, sandbox limits, an
 
 Before delegation, the parent writes `run-metadata.json` with at least `run_id`, `repo`, `target`, `source_ref`, `profile`, `scope_paths`, `budget` (null if unset), `execution_policy: "sandboxed-source-and-local-only"`, selected companion files, prior-run paths, shared-file owners, `bug_round`, and `run_status: "in_progress"`. Update metadata only when those facts change; candidate state belongs in the coverage ledger and `findings.json`.
 
-`bug_round` defaults to `{"enabled": false}`. Enable it only when the user asks for the optional functional bug round, and then record `{"enabled": true, "budget": <integer or null>, "subsystems": [], "status": "planned", "incomplete_reason": null}`; `subsystems` is filled when the bug round reads `architecture.md`; `status` is one of `planned`, `complete`, `incomplete`, or `skipped`. [BUG-ROUND.md](BUG-ROUND.md) defines the round and its outputs (`bugs.json`, `BUGS.md`), which are also parent-written.
+`bug_round` defaults to `{"enabled": false}`. Enable it only when the user asks for the optional functional bug round, and then record `{"enabled": true, "budget": <integer or null>, "subsystems": [], "status": "planned", "incomplete_reason": null, "unhunted": []}`; `subsystems` is filled when the bug round reads `architecture.md`; `status` is one of `planned`, `complete`, `incomplete`, or `skipped`. [BUG-ROUND.md](BUG-ROUND.md) defines the round and its outputs (`bugs.json`, `BUGS.md`), which are also parent-written.
 
 ### Target text in agent prompts
 
